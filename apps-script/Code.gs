@@ -51,6 +51,7 @@ const LEGEND = [
     ["BB", "Walk"], ["K", "Strikeout"],
     ["LH", "Low hustle"], ["MH", "Medium hustle"], ["HH", "High hustle"],
     ["FastR", "Fast runner"], ["AvgR", "Average runner"], ["SlowR", "Slow runner"],
+    ["Morale Asset - Yes", "notably positive, non-complainer"],
 ];
 function recLabel(k) { return k === "none" ? "Neither" : k; }
 // Legacy tallies: older observations only. Shown read-only and still counted in the suggested grade.
@@ -67,7 +68,7 @@ const PS_FIELDS = ["st", "g", "p", "likes", "qs"];
 function rowId(name) { return "scout-" + name.replace(/[^a-zA-Z0-9]/g, "-"); }
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
 function today() { const d = new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
-function newDraft() { return { date: today(), opp: "", pos: [], plays: [], arm: "", hustle: "", run: "", note: "", u: 0 }; }
+function newDraft() { return { date: today(), opp: "", pos: [], plays: [], arm: "", hustle: "", run: "", morale: false, note: "", u: 0 }; }
 function playLabel(p) {
     if (p.type === "CC")
         return ["CC", p.hit, p.throw].filter((x) => !!x).join(" · ");
@@ -103,7 +104,7 @@ function groupPlaysByDate(plays, fallback) {
 function draftHasContent(d) {
     if (!d)
         return false;
-    return d.plays.length > 0 || d.pos.length > 0 || !!d.arm || !!d.hustle || !!d.run || d.note.trim().length > 0 || !!d.opp || (d.date !== "" && d.date !== today());
+    return d.plays.length > 0 || d.pos.length > 0 || !!d.arm || !!d.hustle || !!d.run || !!d.morale || d.note.trim().length > 0 || !!d.opp || (d.date !== "" && d.date !== today());
 }
 function draftBadge(d) {
     if (!draftHasContent(d) || !d)
@@ -125,6 +126,7 @@ function cleanPosList(v) {
 }
 // ---------- storage and cleaning ----------
 function oneOf(v, opts, d) { return typeof v === "string" && opts.indexOf(v) >= 0 ? v : d; }
+function cleanMorale(v) { return v === true; }
 function cleanPlay(x) {
     if (!x || typeof x !== "object")
         return null;
@@ -175,6 +177,7 @@ function cleanDraft(raw) {
         arm: oneOf(d.arm, ["strong", "average", "weak"], ""),
         hustle: oneOf(d.hustle, HUSTLE, ""),
         run: oneOf(d.run, RUN, ""),
+        morale: cleanMorale(d.morale),
         note: typeof d.note === "string" ? d.note : "",
         u: typeof d.u === "number" && isFinite(d.u) && d.u > 0 ? d.u : 0,
     };
@@ -204,7 +207,7 @@ function cleanObs(o) {
         date: typeof o.date === "string" ? o.date : "", opp: typeof o.opp === "string" ? o.opp : "",
         pos: cleanPosList(o.pos), t, plays,
         arm: oneOf(o.arm, ["strong", "average", "weak"], ""), hands: oneOf(o.hands, ["sure", "ok", "shaky"], ""),
-        hustle: oneOf(o.hustle, HUSTLE, ""), run, note: typeof o.note === "string" ? o.note : "",
+        hustle: oneOf(o.hustle, HUSTLE, ""), run, morale: cleanMorale(o.morale), note: typeof o.note === "string" ? o.note : "",
         u: typeof o.u === "number" && isFinite(o.u) && o.u > 0 ? o.u : 0,
     };
 }
@@ -516,6 +519,7 @@ function summarize(obs) {
     const played = {};
     const all = [];
     const scouts = {};
+    let moraleN = 0;
     for (const o of obs) {
         const sn = isJulia(o.scout) ? "Julia" : o.scout.trim();
         scouts[sn] = (scouts[sn] || 0) + 1;
@@ -531,6 +535,8 @@ function summarize(obs) {
             hustle[o.hustle] = (hustle[o.hustle] || 0) + 1;
         if (o.run)
             run[o.run] = (run[o.run] || 0) + 1;
+        if (o.morale)
+            moraleN += 1;
         for (const pos of o.pos)
             played[pos] = (played[pos] || 0) + 1;
     }
@@ -568,7 +574,7 @@ function summarize(obs) {
         why = fmt1(good) + " good plays of " + n + " (" + Math.round((good / n) * 100) + "%; an E with GRec counts half).";
     }
     const playedTxt = Object.keys(played).sort((a, b) => played[b] - played[a]).map((k) => k + " (" + played[k] + ")").join(", ");
-    return { tot, c, good, bad, n, share, arm: topKey(arm), hands: topKey(hands), hustle: topKey(hustle), run: topKey(run), played: playedTxt, scouts, suggested, why };
+    return { tot, c, good, bad, n, share, arm: topKey(arm), hands: topKey(hands), hustle: topKey(hustle), run: topKey(run), played: playedTxt, scouts, suggested, why, morale: moraleN };
 }
 
 // ---------- Sync core (shared by the app and the Apps Script server; pure functions) ----------
