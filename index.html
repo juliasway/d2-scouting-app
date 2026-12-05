@@ -1377,7 +1377,7 @@ document.addEventListener("input", function (ev) {
   else if (k === "newq") { UI.newQ = val; var b = t.closest(".row").querySelector('[data-act="qAdd"]'); if (b) b.disabled = !val.trim(); }
   else if (k === "note") { setForm(n, function (s) { return Object.assign({}, s, { note: val }); }); updateFormButtons(n); }
   else if (k === "addName") UI.addName = val;
-  else if (k === "setKey") SET.key = val.trim();
+  else if (k === "setKey") { var vv = val.trim(); var mk = vv.match(/[#&?]k=([^&\s]+)/); if (mk) { try { vv = decodeURIComponent(mk[1]); } catch (e) { vv = mk[1]; } var ms = val.match(/[#&?]s=([^&\s]+)/); if (ms) { try { SET.scout = decodeURIComponent(ms[1]); } catch (e2) {} } } SET.key = vv; }
   else if (k === "setUrl") SET.url = val.trim();
   else if (k === "scoutName") { S.scout = val.slice(0, 40); persist(); }
 });
