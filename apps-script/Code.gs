@@ -1,0 +1,790 @@
+/**
+ * D2 Scouting App sync server (Google Apps Script web app backed by a Google Sheet).
+ *
+ * Setup (see README.md): create a Google Sheet named "D2 Scouting App Data", Extensions > Apps Script,
+ * paste this whole file as Code.gs, set Script properties OWNER_KEY and SCOUT_KEY
+ * (Project Settings > Script properties), then Deploy > New deployment > Web app,
+ * Execute as: Me, Who has access: Anyone. Copy the /exec URL into SYNC_URL in index.html.
+ *
+ * API (JSON; the app POSTs text/plain to avoid a CORS preflight):
+ *   POST body {k, action: "sync", pkg}  -> stores this device's package, returns {ok, role, state, serverTime}
+ *   POST body {k, action: "pull", sc}   -> returns {ok, role, state} without storing
+ *   GET  ?k=KEY&action=ping             -> {ok, role}
+ *   GET  ?k=KEY&action=pull[&sc=NAME]   -> same as POST pull
+ * Keys: OWNER_KEY = Julia's devices (full merge). SCOUT_KEY = scouts: a scout must send a scout name,
+ * only her own observations and added players are merged, and she only gets her own data back.
+ *
+ * Player list: kept OUT of this public file. Paste the private Seed.gs (defines SEED_DATA and SEED_ASOF) as a
+ * second script file. Julia's key gets the full seeded list; a scout gets names, teams and book stats only.
+ *
+ * Storage: sheet "Packages", one row per device (row id = role:deviceId), the package JSON split into
+ * cells of at most 45,000 characters. Sheet "Merged" keeps the latest merged state (same chunking); it is also the base
+ * for the next merge, so data survives even if a device is wiped and syncs an empty package.
+ */
+var CHUNK = 45000;
+var PKG_SHEET = "Packages";
+var MERGED_SHEET = "Merged";
+var HEAD = ["rowId", "role", "scout", "dev", "at", "savedAt", "chunks"];
+
+var SEED = []; // Player list is NOT in the public code. It arrives from the sync server after setup and is cached on the device.
+var SEED_ASOF = "";
+const POS = ["P", "C", "1B", "2B", "3B", "SS", "SF", "LF", "LCF", "RCF", "RF"];
+const TEAMS = ["Bat Girls", "Gems", "Hurricanes", "Just4Fun", "Panthers", "Valkyries", "Subs"];
+const STATUS_LABEL = { need_scout: "Need to scout", rated: "Rated", not_in_plan: "Not in my plan", unrated: "Unrated" };
+const CC_HIT = ["Gr", "LD", "PF"];
+const CC_TH = ["GTh", "ETh"];
+const E_WHAT = ["Gr", "PF", "LD", "DroppedTh", "BadTh", "IncP", "IncBR"];
+const E_REC = ["GRec", "BRec", "none"];
+const SINGLES = ["GSt", "SPl", "GBR"];
+const HUSTLE = ["LH", "MH", "HH"];
+const RUN = ["FastR", "AvgR", "SlowR"];
+const OLD_SPEED = { fast: "FastR", avg: "AvgR", slow: "SlowR" };
+const LEGEND = [
+    ["CC", "Clean catch"], ["E", "Error"],
+    ["Gr", "Grounder"], ["LD", "Line drive"], ["PF", "Pop fly"],
+    ["GTh", "Good throw"], ["ETh", "Error throw"], ["DroppedTh", "Dropped throw"], ["BadTh", "Bad throw"],
+    ["IncP", "Incorrect play"], ["IncBR", "Incorrect baserunning"],
+    ["GRec", "Good recovery"], ["BRec", "Bad recovery"], ["Neither", "No recovery either way (after an E)"],
+    ["Done", "Log the play with the choices made so far and stop (no further step)"],
+    ["GSt", "Good stop"], ["SPl", "Smart play"], ["GBR", "Good baserunning"],
+    ["LH", "Low hustle"], ["MH", "Medium hustle"], ["HH", "High hustle"],
+    ["FastR", "Fast runner"], ["AvgR", "Average runner"], ["SlowR", "Slow runner"],
+];
+function recLabel(k) { return k === "none" ? "Neither" : k; }
+// Legacy tallies: older observations only. Shown read-only and still counted in the suggested grade.
+const TALLIES = [
+    { k: "cc", label: "Clean catch", good: true },
+    { k: "md", label: "Missed / dropped", good: false },
+    { k: "gt", label: "Good throw", good: true },
+    { k: "bt", label: "Bad throw", good: false },
+    { k: "gr", label: "Good range / hustle", good: true },
+    { k: "hs", label: "Hesitated / afraid of ball", good: false },
+];
+const LS_KEY = "d2-scouting-app-v1";
+const PS_FIELDS = ["st", "g", "p", "likes", "qs"];
+function rowId(name) { return "scout-" + name.replace(/[^a-zA-Z0-9]/g, "-"); }
+function pad2(n) { return (n < 10 ? "0" : "") + n; }
+function today() { const d = new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+function newDraft() { return { date: today(), opp: "", pos: [], plays: [], arm: "", hustle: "", run: "", note: "", u: 0 }; }
+function playLabel(p) {
+    if (p.type === "CC")
+        return ["CC", p.hit, p.throw].filter((x) => !!x).join(" · ");
+    if (p.type === "E")
+        return ["E", p.what, p.rec ? recLabel(p.rec) : ""].filter((x) => !!x).join(" · ");
+    return p.type;
+}
+function playDateOf(p, fallback) {
+    return p.date && p.date.trim() ? p.date : fallback;
+}
+function playDateSet(plays, fallback) {
+    const ds = [];
+    for (const p of plays) {
+        const d = playDateOf(p, fallback);
+        if (d && ds.indexOf(d) < 0)
+            ds.push(d);
+    }
+    return ds;
+}
+function groupPlaysByDate(plays, fallback) {
+    const order = [];
+    const map = {};
+    for (const p of plays) {
+        const d = playDateOf(p, fallback) || "No date";
+        if (!map[d]) {
+            map[d] = [];
+            order.push(d);
+        }
+        map[d].push(p);
+    }
+    return order.map((date) => ({ date, plays: map[date] }));
+}
+function draftHasContent(d) {
+    if (!d)
+        return false;
+    return d.plays.length > 0 || d.pos.length > 0 || !!d.arm || !!d.hustle || !!d.run || d.note.trim().length > 0 || !!d.opp || (d.date !== "" && d.date !== today());
+}
+function draftBadge(d) {
+    if (!draftHasContent(d) || !d)
+        return "";
+    const n = d.plays.length;
+    return n === 0 ? "Draft" : "Draft · " + n + " play" + (n === 1 ? "" : "s");
+}
+function applyPlayDate(out, p) {
+    if (typeof p.date === "string" && p.date.trim())
+        out.date = p.date.trim();
+    return out;
+}
+function cleanPosList(v) {
+    if (typeof v === "string")
+        return POS.indexOf(v) >= 0 ? [v] : [];
+    if (!Array.isArray(v))
+        return [];
+    return POS.filter((x) => v.indexOf(x) >= 0);
+}
+// ---------- storage and cleaning ----------
+function oneOf(v, opts, d) { return typeof v === "string" && opts.indexOf(v) >= 0 ? v : d; }
+function cleanPlay(x) {
+    if (!x || typeof x !== "object")
+        return null;
+    const p = x;
+    if (p.type === "CC") {
+        const hit = oneOf(p.hit, CC_HIT, "");
+        const th = oneOf(p.throw, CC_TH, "");
+        const out = { type: "CC" };
+        if (hit)
+            out.hit = hit;
+        if (th)
+            out.throw = th;
+        return applyPlayDate(out, p);
+    }
+    if (p.type === "E") {
+        const what = oneOf(p.what, E_WHAT, "");
+        const rec = oneOf(p.rec, E_REC, "");
+        const out = { type: "E" };
+        if (what)
+            out.what = what;
+        if (rec)
+            out.rec = rec;
+        return applyPlayDate(out, p);
+    }
+    if (typeof p.type === "string" && SINGLES.indexOf(p.type) >= 0)
+        return applyPlayDate({ type: p.type }, p);
+    return null;
+}
+function cleanDraft(raw) {
+    if (!raw || typeof raw !== "object")
+        return null;
+    const d = raw;
+    const plays = [];
+    if (Array.isArray(d.plays)) {
+        for (const x of d.plays) {
+            const c = cleanPlay(x);
+            if (c && plays.length < 500)
+                plays.push(c);
+        }
+    }
+    const out = {
+        date: typeof d.date === "string" ? d.date : "",
+        opp: typeof d.opp === "string" ? d.opp : "",
+        pos: cleanPosList(d.pos),
+        plays,
+        arm: oneOf(d.arm, ["strong", "average", "weak"], ""),
+        hustle: oneOf(d.hustle, HUSTLE, ""),
+        run: oneOf(d.run, RUN, ""),
+        note: typeof d.note === "string" ? d.note : "",
+        u: typeof d.u === "number" && isFinite(d.u) && d.u > 0 ? d.u : 0,
+    };
+    return draftHasContent(out) ? out : null;
+}
+function cleanObs(o) {
+    if (!o || typeof o !== "object")
+        return null;
+    const t = {};
+    const rt = (o.t || {});
+    const plays = [];
+    if (Array.isArray(o.plays)) {
+        for (const x of o.plays) {
+            const c = cleanPlay(x);
+            if (c && plays.length < 500)
+                plays.push(c);
+        }
+    }
+    const run = oneOf(o.run, RUN, oneOf(typeof o.speed === "string" ? OLD_SPEED[o.speed] : "", RUN, ""));
+    for (const x of TALLIES) {
+        const v = rt[x.k];
+        t[x.k] = typeof v === "number" && isFinite(v) && v > 0 ? Math.min(99, Math.round(v)) : 0;
+    }
+    return {
+        id: typeof o.id === "string" && o.id ? o.id : typeof o.id === "number" ? String(o.id) : newObsId(""),
+        scout: typeof o.scout === "string" ? o.scout.trim().slice(0, 40) : "",
+        date: typeof o.date === "string" ? o.date : "", opp: typeof o.opp === "string" ? o.opp : "",
+        pos: cleanPosList(o.pos), t, plays,
+        arm: oneOf(o.arm, ["strong", "average", "weak"], ""), hands: oneOf(o.hands, ["sure", "ok", "shaky"], ""),
+        hustle: oneOf(o.hustle, HUSTLE, ""), run, note: typeof o.note === "string" ? o.note : "",
+        u: typeof o.u === "number" && isFinite(o.u) && o.u > 0 ? o.u : 0,
+    };
+}
+function cleanPS(r) {
+    const out = {};
+    if (!r || typeof r !== "object")
+        return out;
+    if (typeof r.st === "string" && STATUS_LABEL[r.st])
+        out.st = r.st;
+    if (typeof r.g === "string" && ["", "A", "B", "C"].indexOf(r.g) >= 0)
+        out.g = r.g;
+    if (Array.isArray(r.p))
+        out.p = r.p.filter((x) => POS.indexOf(x) >= 0);
+    if (typeof r.likes === "string")
+        out.likes = r.likes;
+    if (Array.isArray(r.obs)) {
+        const list = [];
+        for (const o of r.obs) {
+            const c = cleanObs(o);
+            if (c)
+                list.push(c);
+        }
+        out.obs = list;
+    }
+    if (Array.isArray(r.qs)) {
+        out.qs = r.qs.filter((q) => q && typeof q.text === "string" && typeof q.id === "string").map((q) => ({ id: q.id, text: q.text, done: !!q.done }));
+    }
+    if (r.u && typeof r.u === "object") {
+        const u = {};
+        for (const f of PS_FIELDS) {
+            const v = r.u[f];
+            if (typeof v === "number" && isFinite(v) && v > 0)
+                u[f] = v;
+        }
+        if (Object.keys(u).length > 0)
+            out.u = u;
+    }
+    return out;
+}
+function cleanState(raw) {
+    const out = { ps: {}, added: [], drafts: {}, dev: "", scout: "", tomb: [] };
+    if (!raw || typeof raw !== "object")
+        return out;
+    const o = raw;
+    if (typeof o.dev === "string")
+        out.dev = o.dev.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24);
+    if (typeof o.scout === "string")
+        out.scout = o.scout.slice(0, 40);
+    if (Array.isArray(o.tomb)) {
+        for (const t of o.tomb) {
+            const id = typeof t === "number" ? String(t) : t;
+            if (typeof id === "string" && id && out.tomb.indexOf(id) < 0 && out.tomb.length < 5000)
+                out.tomb.push(id);
+        }
+    }
+    if (Array.isArray(o.added)) {
+        for (const a of o.added) {
+            if (!a || typeof a.n !== "string")
+                continue;
+            const n = a.n.trim();
+            const low = n.toLowerCase();
+            if (!n || SEED.some((s) => s.n.toLowerCase() === low) || out.added.some((x) => x.n.toLowerCase() === low))
+                continue;
+            out.added.push({ n, t: typeof a.t === "string" ? a.t : "" });
+        }
+    }
+    if (o.ps && typeof o.ps === "object") {
+        for (const k of Object.keys(o.ps))
+            out.ps[k] = cleanPS(o.ps[k]);
+    }
+    if (o.drafts && typeof o.drafts === "object") {
+        for (const k of Object.keys(o.drafts)) {
+            const c = cleanDraft(o.drafts[k]);
+            if (c)
+                out.drafts[k] = c;
+        }
+    }
+    return out;
+}
+function newDevId() { return "d" + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4); }
+function newObsId(dev) { return (dev || "x") + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6); }
+function emptyState() { return { ps: {}, added: [], drafts: {}, dev: "", scout: "", tomb: [] }; }
+function isJulia(s) { const t = (s || "").trim().toLowerCase(); return t === "" || t === "julia"; }
+function sameScout(a, b) {
+    const x = (a || "").trim().toLowerCase();
+    const y = (b || "").trim().toLowerCase();
+    if (isJulia(x) && isJulia(y))
+        return true;
+    return x === y && x !== "";
+}
+function psGet(p, f) { return p[f]; }
+// Fields that exist locally but have no updatedAt (saved before sync existed) are stamped once with the current time.
+function stampLegacy(s) {
+    const now = Date.now();
+    let changed = false;
+    const ps = {};
+    for (const k of Object.keys(s.ps)) {
+        const p = s.ps[k];
+        const u = Object.assign({}, (p.u || {}));
+        let ch = false;
+        for (const f of PS_FIELDS) {
+            if (psGet(p, f) !== undefined && !u[f]) {
+                u[f] = now;
+                ch = true;
+            }
+        }
+        ps[k] = ch ? Object.assign(Object.assign({}, p), { u }) : p;
+        if (ch)
+            changed = true;
+    }
+    return changed ? Object.assign(Object.assign({}, s), { ps }) : s;
+}
+// Per-player merge: observations are a union by id minus tombstones; for the same id the newer updatedAt (u) wins (missing u = 0, ties keep a).
+// Other fields: newest updatedAt wins (ties keep a).
+// When full is false (a scout's package) only observations are taken from b, and a scout may update only observations whose scout is that scout.
+function mergePS(a, b, full, tomb, scout) {
+    const x = a || {};
+    const y = b || {};
+    const out = {};
+    const o = out;
+    const u = {};
+    for (const f of PS_FIELDS) {
+        const xv = psGet(x, f);
+        const yv = psGet(y, f);
+        const xt = (x.u || {})[f] || 0;
+        const yt = (y.u || {})[f] || 0;
+        if (xv !== undefined && (!full || yv === undefined || xt >= yt)) {
+            o[f] = xv;
+            if (xt)
+                u[f] = xt;
+        }
+        else if (full && yv !== undefined) {
+            o[f] = yv;
+            if (yt)
+                u[f] = yt;
+        }
+    }
+    const byId = {};
+    const order = [];
+    const take = (ob, fromB) => {
+        if (tomb[ob.id])
+            return;
+        const cur = byId[ob.id];
+        if (!cur) {
+            byId[ob.id] = ob;
+            order.push(ob.id);
+            return;
+        }
+        if (!fromB)
+            return;
+        if ((ob.u || 0) <= (cur.u || 0))
+            return;
+        if (!full && !sameScout(cur.scout, scout))
+            return;
+        byId[ob.id] = ob;
+    };
+    for (const ob of (x.obs || []))
+        take(ob, false);
+    for (const ob of (y.obs || [])) {
+        const incoming = !full && scout && !(ob.scout || "").trim() ? Object.assign(Object.assign({}, ob), { scout }) : ob;
+        take(incoming, true);
+    }
+    if (x.obs !== undefined || y.obs !== undefined)
+        out.obs = order.map((id) => byId[id]);
+    if (Object.keys(u).length > 0)
+        out.u = u;
+    return out;
+}
+function mergeStates(a, b, full, scout) {
+    const tomb = a.tomb.slice();
+    if (full) {
+        for (const id of b.tomb) {
+            if (tomb.indexOf(id) < 0)
+                tomb.push(id);
+        }
+    }
+    const tset = {};
+    for (const id of tomb)
+        tset[id] = true;
+    const names = Object.keys(a.ps);
+    for (const k of Object.keys(b.ps)) {
+        if (names.indexOf(k) < 0)
+            names.push(k);
+    }
+    const ps = {};
+    for (const k of names)
+        ps[k] = mergePS(a.ps[k], b.ps[k], full, tset, scout);
+    const added = a.added.slice();
+    for (const x of b.added) {
+        if (!added.some((y) => y.n.toLowerCase() === x.n.toLowerCase()))
+            added.push(x);
+    }
+    return Object.assign(Object.assign({}, a), { ps, added, tomb });
+}
+function countObs(s) {
+    let n = 0;
+    for (const k of Object.keys(s.ps))
+        n += (s.ps[k].obs || []).length;
+    return n;
+}
+function parsePackage(text) {
+    const t = text.trim().replace(/^```[a-zA-Z]*\s*/, "").replace(/\s*```$/, "");
+    try {
+        const raw = JSON.parse(t);
+        if (!raw || typeof raw !== "object")
+            return null;
+        if (!("ps" in raw) && !("added" in raw))
+            return null;
+        return { st: cleanState(raw), scout: typeof raw.sc === "string" ? raw.sc.trim() : "" };
+    }
+    catch (err) {
+        return null;
+    }
+}
+function eff(s, ps) {
+    const x = ps || {};
+    return {
+        st: x.st !== undefined ? x.st : s.st,
+        g: x.g !== undefined ? x.g : s.g,
+        p: x.p !== undefined ? x.p : s.p,
+        likes: x.likes !== undefined ? x.likes : "",
+        obs: x.obs !== undefined ? x.obs : [],
+        qs: x.qs !== undefined ? x.qs : s.q.map((text, i) => ({ id: "s" + i, text, done: false })),
+    };
+}
+function topKey(c) {
+    let best = "";
+    let bv = 0;
+    for (const k of Object.keys(c)) {
+        if (c[k] > bv) {
+            bv = c[k];
+            best = k;
+        }
+    }
+    return best;
+}
+function cv(c, k) { return c[k] || 0; }
+function fmt1(x) { return x % 1 === 0 ? String(x) : x.toFixed(1); }
+function tallyPlays(plays) {
+    const c = {};
+    const add = (k) => { c[k] = (c[k] || 0) + 1; };
+    for (const p of plays) {
+        add(p.type);
+        if (p.type === "CC") {
+            if (p.hit)
+                add("CC." + p.hit);
+            if (p.throw)
+                add("CC." + p.throw);
+            else
+                add("CC.noThrow");
+        }
+        else if (p.type === "E") {
+            if (p.what)
+                add("E." + p.what);
+            if (p.rec)
+                add("E." + p.rec);
+            else
+                add("E.noRec");
+        }
+    }
+    return c;
+}
+function subCounts(c, pre, keys) {
+    return keys.filter((k) => cv(c, pre + "." + k) > 0).map((k) => recLabel(k) + " " + cv(c, pre + "." + k)).join(", ");
+}
+function playsText(c) {
+    const parts = [];
+    if (cv(c, "CC") > 0) {
+        const extra = [subCounts(c, "CC", CC_HIT), subCounts(c, "CC", CC_TH), cv(c, "CC.noThrow") > 0 ? "no throw " + cv(c, "CC.noThrow") : ""].filter((s) => s.length > 0).join("; ");
+        parts.push("CC " + cv(c, "CC") + (extra ? " (" + extra + ")" : ""));
+    }
+    if (cv(c, "E") > 0) {
+        const extra = [subCounts(c, "E", E_WHAT), subCounts(c, "E", E_REC), cv(c, "E.noRec") > 0 ? "no recovery " + cv(c, "E.noRec") : ""].filter((s) => s.length > 0).join("; ");
+        parts.push("E " + cv(c, "E") + (extra ? " (" + extra + ")" : ""));
+    }
+    for (const k of SINGLES) {
+        if (cv(c, k) > 0)
+            parts.push(k + " " + cv(c, k));
+    }
+    return parts.join(" · ");
+}
+function subObj(c, pre, keys) {
+    const o = {};
+    for (const k of keys)
+        o[recLabel(k)] = cv(c, pre + "." + k);
+    return o;
+}
+function structCounts(c) {
+    return {
+        CC: { total: cv(c, "CC"), hit: subObj(c, "CC", CC_HIT), throw: subObj(c, "CC", CC_TH), no_throw: cv(c, "CC.noThrow") },
+        E: { total: cv(c, "E"), what: subObj(c, "E", E_WHAT), recovery: subObj(c, "E", E_REC), no_recovery: cv(c, "E.noRec") },
+        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"),
+    };
+}
+function legacyText(t) {
+    const s = TALLIES.filter((x) => (t[x.k] || 0) > 0).map((x) => x.label + " " + t[x.k]).join(" · ");
+    return s ? "Legacy tallies: " + s : "";
+}
+function summarize(obs) {
+    const tot = { cc: 0, md: 0, gt: 0, bt: 0, gr: 0, hs: 0 };
+    const arm = {};
+    const hands = {};
+    const hustle = {};
+    const run = {};
+    const played = {};
+    const all = [];
+    const scouts = {};
+    for (const o of obs) {
+        const sn = isJulia(o.scout) ? "Julia" : o.scout.trim();
+        scouts[sn] = (scouts[sn] || 0) + 1;
+        for (const x of TALLIES)
+            tot[x.k] += o.t[x.k] || 0;
+        for (const p of o.plays)
+            all.push(p);
+        if (o.arm)
+            arm[o.arm] = (arm[o.arm] || 0) + 1;
+        if (o.hands)
+            hands[o.hands] = (hands[o.hands] || 0) + 1;
+        if (o.hustle)
+            hustle[o.hustle] = (hustle[o.hustle] || 0) + 1;
+        if (o.run)
+            run[o.run] = (run[o.run] || 0) + 1;
+        for (const pos of o.pos)
+            played[pos] = (played[pos] || 0) + 1;
+    }
+    const c = tallyPlays(all);
+    // Good: CC with GTh or with no throw, GSt, SPl, GBR, plus half credit for E with GRec. Bad: CC with ETh, E with BRec, Neither, or no recovery choice. Legacy tallies still count.
+    let good = tot.cc + tot.gt + tot.gr;
+    let bad = tot.md + tot.bt + tot.hs;
+    for (const p of all) {
+        if (p.type === "CC") {
+            if (p.throw === "ETh")
+                bad += 1;
+            else
+                good += 1;
+        }
+        else if (p.type === "E") {
+            if (p.rec === "GRec") {
+                good += 0.5;
+                bad += 0.5;
+            }
+            else
+                bad += 1;
+        }
+        else if (SINGLES.indexOf(p.type) >= 0)
+            good += 1;
+    }
+    const n = good + bad;
+    const share = (good + 2) / (n + 4);
+    let suggested = "";
+    let why = "";
+    if (n < 8) {
+        why = "Needs at least 8 plays (" + n + " so far).";
+    }
+    else {
+        suggested = share >= 0.8 ? "A" : share >= 0.62 ? "B" : "C";
+        why = fmt1(good) + " good plays of " + n + " (" + Math.round((good / n) * 100) + "%; an E with GRec counts half).";
+    }
+    const playedTxt = Object.keys(played).sort((a, b) => played[b] - played[a]).map((k) => k + " (" + played[k] + ")").join(", ");
+    return { tot, c, good, bad, n, share, arm: topKey(arm), hands: topKey(hands), hustle: topKey(hustle), run: topKey(run), played: playedTxt, scouts, suggested, why };
+}
+
+// ---------- Sync core (shared by the app and the Apps Script server; pure functions) ----------
+// Draft sync rule: drafts sync per player (Julia's devices together; each scout's devices together).
+// For each player the newest of { every device's draft (by draft.u), the newest draft deletion (dd[player]) } wins.
+// A draft is deleted (dd[player] = time) when it is saved as an observation, cleared, or emptied.
+// So a draft started on the iPhone shows up on the iPad, and once saved on either one it disappears everywhere.
+function cleanDD(raw) {
+  const out = {};
+  if (raw && typeof raw === "object") {
+    for (const k of Object.keys(raw)) {
+      const v = raw[k];
+      if (typeof v === "number" && isFinite(v) && v > 0) out[k] = v;
+    }
+  }
+  return out;
+}
+function mergeDrafts(aDrafts, aDD, bDrafts, bDD) {
+  const dd = Object.assign({}, aDD || {});
+  const bdd = bDD || {};
+  for (const k of Object.keys(bdd)) { if (!dd[k] || bdd[k] > dd[k]) dd[k] = bdd[k]; }
+  const A = aDrafts || {};
+  const B = bDrafts || {};
+  const names = Object.keys(A);
+  for (const k of Object.keys(B)) { if (names.indexOf(k) < 0) names.push(k); }
+  const drafts = {};
+  for (const k of names) {
+    const a = A[k];
+    const b = B[k];
+    let best = a && b ? ((b.u || 0) > (a.u || 0) ? b : a) : (a || b);
+    if (best && (dd[k] || 0) >= (best.u || 0) && dd[k]) best = null;
+    if (best) drafts[k] = best;
+  }
+  return { drafts, dd };
+}
+function cleanDrafts(raw) {
+  const out = {};
+  if (raw && typeof raw === "object") {
+    for (const k of Object.keys(raw)) { const c = cleanDraft(raw[k]); if (c) out[k] = c; }
+  }
+  return out;
+}
+// Server-side fold of stored packages. rows: [{ role: "owner"|"scout", scout: string, at: string, pkg: object }]
+// Owner rows with a blank / "Julia" scout name are Julia's devices: full merge (fields, tombstones, observations).
+// Other rows are scouts: only their own observations (scout forced to the row's scout name) and added players.
+function foldPackages(rows) {
+  const sorted = rows.slice().sort((x, y) => String(x.at || "").localeCompare(String(y.at || "")));
+  let st = emptyState();
+  let od = { drafts: {}, dd: {} };
+  const sd = {};
+  for (const r of sorted) {
+    const pkg = r.pkg || {};
+    const p = cleanState(pkg);
+    const scout = (r.scout || "").trim();
+    const full = r.role === "owner" && isJulia(scout);
+    if (!full) {
+      for (const k of Object.keys(p.ps)) {
+        p.ps[k] = { obs: (p.ps[k].obs || []).map((o) => Object.assign({}, o, { scout: scout })) };
+      }
+      p.tomb = [];
+    }
+    st = mergeStates(st, p, full, full ? undefined : scout);
+    const drafts = cleanDrafts(pkg.drafts);
+    const dd = cleanDD(pkg.dd);
+    if (full) od = mergeDrafts(od.drafts, od.dd, drafts, dd);
+    else {
+      const key = scout.toLowerCase();
+      const cur = sd[key] || { drafts: {}, dd: {} };
+      sd[key] = mergeDrafts(cur.drafts, cur.dd, drafts, dd);
+    }
+  }
+  st.dev = ""; st.scout = "";
+  return { state: st, ownerDrafts: od, scoutDrafts: sd };
+}
+// What the server sends back. Julia (owner key, blank scout name) gets everything plus her drafts.
+// A scout gets only her own observations, the added players, and her own drafts (no grades, status, questions or other scouts' notes).
+function responseFor(fold, role, scout) {
+  const sc = (scout || "").trim();
+  if (role === "owner" && isJulia(sc)) {
+    return Object.assign({}, fold.state, { drafts: fold.ownerDrafts.drafts, dd: fold.ownerDrafts.dd });
+  }
+  const ps = {};
+  for (const k of Object.keys(fold.state.ps)) {
+    const mine = (fold.state.ps[k].obs || []).filter((o) => sameScout(o.scout, sc));
+    if (mine.length) ps[k] = { obs: mine };
+  }
+  const d = fold.scoutDrafts[sc.toLowerCase()] || { drafts: {}, dd: {} };
+  return { ps, added: fold.state.added, drafts: d.drafts, dd: d.dd, dev: "", scout: "", tomb: [] };
+}
+// Client side: fold the server response into this device's data. Local data is always kept first; newer edits win.
+function applyRemoteState(local, remoteRaw, full, scout) {
+  const remote = cleanState(remoteRaw);
+  const merged = mergeStates(local, remote, full, full ? undefined : scout);
+  const d = mergeDrafts(local.drafts, local.dd || {}, cleanDrafts(remoteRaw && remoteRaw.drafts), cleanDD(remoteRaw && remoteRaw.dd));
+  merged.drafts = d.drafts;
+  merged.dd = d.dd;
+  return merged;
+}
+
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+function roleFor_(k) {
+  var props = PropertiesService.getScriptProperties();
+  var owner = props.getProperty("OWNER_KEY") || "";
+  var scout = props.getProperty("SCOUT_KEY") || "";
+  if (k && owner && k === owner) return "owner";
+  if (k && scout && k === scout) return "scout";
+  return "";
+}
+function sheet_(name, head) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    if (head) sh.getRange(1, 1, 1, head.length).setValues([head]);
+  }
+  return sh;
+}
+function chunks_(text) {
+  var out = [];
+  for (var i = 0; i < text.length; i += CHUNK) out.push(text.substring(i, i + CHUNK));
+  if (!out.length) out.push("");
+  return out;
+}
+function readRows_() {
+  var sh = sheet_(PKG_SHEET, HEAD);
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var width = Math.max(sh.getLastColumn(), HEAD.length);
+  var vals = sh.getRange(2, 1, last - 1, width).getValues();
+  var rows = [];
+  for (var i = 0; i < vals.length; i++) {
+    var v = vals[i];
+    if (!v[0]) continue;
+    var n = Number(v[6]) || 0;
+    var text = "";
+    for (var c = 0; c < n; c++) text += String(v[HEAD.length + c] || "");
+    var pkg = null;
+    try { pkg = JSON.parse(text); } catch (err) { pkg = null; }
+    if (!pkg) continue;
+    rows.push({ rowId: String(v[0]), role: String(v[1]), scout: String(v[2] || ""), dev: String(v[3]), at: String(v[4] || ""), pkg: pkg, line: i + 2 });
+  }
+  return rows;
+}
+function writeRow_(rowId, role, scout, dev, at, pkg) {
+  var sh = sheet_(PKG_SHEET, HEAD);
+  var parts = chunks_(JSON.stringify(pkg));
+  var values = [rowId, role, scout, dev, at, new Date().toISOString(), parts.length].concat(parts);
+  var last = sh.getLastRow();
+  var line = 0;
+  if (last >= 2) {
+    var ids = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (var i = 0; i < ids.length; i++) { if (String(ids[i][0]) === rowId) { line = i + 2; break; } }
+  }
+  if (!line) line = last + 1;
+  var width = Math.max(sh.getLastColumn(), values.length);
+  var padded = values.slice();
+  while (padded.length < width) padded.push("");
+  sh.getRange(line, 1, 1, width).setValues([padded]);
+}
+function readMerged_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(MERGED_SHEET);
+  if (!sh || sh.getLastRow() < 2) return null;
+  var width = sh.getLastColumn();
+  var v = sh.getRange(2, 1, 1, width).getValues()[0];
+  var n = Number(v[1]) || 0;
+  var text = "";
+  for (var c = 0; c < n; c++) text += String(v[2 + c] || "");
+  try { return JSON.parse(text); } catch (err) { return null; }
+}
+function saveMerged_(state) {
+  var sh = sheet_(MERGED_SHEET, ["savedAt", "chunks"]);
+  var parts = chunks_(JSON.stringify(state));
+  var values = [new Date().toISOString(), parts.length].concat(parts);
+  sh.getRange(2, 1, 1, Math.max(sh.getLastColumn(), values.length)).clearContent();
+  sh.getRange(2, 1, 1, values.length).setValues([values]);
+}
+function seedFor_(role, scout) {
+  var list = typeof SEED_DATA !== "undefined" && SEED_DATA ? SEED_DATA : [];
+  var asOf = typeof SEED_ASOF !== "undefined" ? SEED_ASOF : "";
+  if (role === "owner" && isJulia(scout)) return { asOf: asOf, players: list };
+  return { asOf: asOf, players: list.map(function (s) { return { n: s.n, t: s.t, st: "unrated", g: "", p: [], q: [], sn: "", stat: s.stat || "" }; }) };
+}
+function handle_(req) {
+  if (typeof SEED_DATA !== "undefined" && SEED_DATA) SEED = SEED_DATA;
+  var role = roleFor_(String(req.k || ""));
+  if (!role) return { ok: false, error: "bad_key" };
+  var action = String(req.action || "ping");
+  if (action === "ping") return { ok: true, role: role, serverTime: Date.now() };
+  var pkg = req.pkg && typeof req.pkg === "object" ? req.pkg : null;
+  var scout = String(pkg ? (pkg.sc || "") : (req.sc || "")).trim().slice(0, 40);
+  if (role === "scout" && isJulia(scout)) return { ok: false, error: "scout_name_required", role: role };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    if (action === "sync") {
+      if (!pkg) return { ok: false, error: "no_package", role: role };
+      var dev = String(pkg.dev || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24);
+      if (!dev) return { ok: false, error: "no_device_id", role: role };
+      writeRow_(role + ":" + dev, role, scout, dev, String(pkg.at || new Date().toISOString()), pkg);
+    } else if (action !== "pull") {
+      return { ok: false, error: "bad_action", role: role };
+    }
+    // The last merged state is the base, so nothing is lost if a device is reset and sends an empty package.
+    var rows = readRows_();
+    var base = readMerged_();
+    if (base) rows.unshift({ rowId: "merged", role: "owner", scout: "", dev: "", at: "", pkg: base });
+    var fold = foldPackages(rows);
+    if (action === "sync") {
+      try { saveMerged_(Object.assign({}, fold.state, { drafts: fold.ownerDrafts.drafts, dd: fold.ownerDrafts.dd })); } catch (err) { /* backup copy only */ }
+    }
+    return { ok: true, role: role, state: responseFor(fold, role, scout), seed: seedFor_(role, scout), serverTime: Date.now() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+function doPost(e) {
+  var req = {};
+  try { req = JSON.parse((e && e.postData && e.postData.contents) || "{}"); } catch (err) { return json_({ ok: false, error: "bad_json" }); }
+  try { return json_(handle_(req)); } catch (err) { return json_({ ok: false, error: "server_error", detail: String(err) }); }
+}
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  try { return json_(handle_({ k: p.k, action: p.action || "ping", sc: p.sc })); } catch (err) { return json_({ ok: false, error: "server_error", detail: String(err) }); }
+}
