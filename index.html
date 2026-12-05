@@ -56,6 +56,10 @@ textarea{min-height:90px;font-family:ui-monospace,Menlo,monospace;font-size:13px
 .play{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)}
 .play .t{flex:1 1 auto;min-width:0;font-size:16px;overflow-wrap:anywhere}
 .play .x{flex:0 0 56px}
+.pitchrow{display:flex;gap:8px;align-items:stretch;margin-top:8px;max-width:100%}
+.pitchrow .tap.add{flex:1 1 auto;min-width:0;min-height:64px;font-size:20px;font-weight:700}
+.pitchrow .tap.add .big{font-size:14px;font-weight:600;margin-top:4px}
+.pitchrow .tap.undo{flex:0 0 52px;min-width:52px;max-width:52px;min-height:64px;font-size:22px;padding:0}
 .obs{padding:10px 0;border-top:1px solid var(--line)}
 .recent{flex:1 1 220px;min-width:0;max-width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--teal);border-radius:12px;padding:12px;min-height:56px;cursor:pointer;touch-action:manipulation}
 .legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px 16px}
@@ -88,6 +92,7 @@ const CC_TH = ["GTh", "ETh"];
 const E_WHAT = ["Gr", "PF", "LD", "DroppedTh", "BadTh", "IncP", "IncBR"];
 const E_REC = ["GRec", "BRec", "none"];
 const SINGLES = ["GSt", "SPl", "GBR"];
+const PITCH = ["BB", "K"];
 const HUSTLE = ["LH", "MH", "HH"];
 const RUN = ["FastR", "AvgR", "SlowR"];
 const OLD_SPEED = { fast: "FastR", avg: "AvgR", slow: "SlowR" };
@@ -99,6 +104,7 @@ const LEGEND = [
     ["GRec", "Good recovery"], ["BRec", "Bad recovery"], ["Neither", "No recovery either way (after an E)"],
     ["Done", "Log the play with the choices made so far and stop (no further step)"],
     ["GSt", "Good stop"], ["SPl", "Smart play"], ["GBR", "Good baserunning"],
+    ["BB", "Walk"], ["K", "Strikeout"],
     ["LH", "Low hustle"], ["MH", "Medium hustle"], ["HH", "High hustle"],
     ["FastR", "Fast runner"], ["AvgR", "Average runner"], ["SlowR", "Slow runner"],
 ];
@@ -200,6 +206,8 @@ function cleanPlay(x) {
         return applyPlayDate(out, p);
     }
     if (typeof p.type === "string" && SINGLES.indexOf(p.type) >= 0)
+        return applyPlayDate({ type: p.type }, p);
+    if (typeof p.type === "string" && PITCH.indexOf(p.type) >= 0)
         return applyPlayDate({ type: p.type }, p);
     return null;
 }
@@ -532,6 +540,10 @@ function playsText(c) {
         if (cv(c, k) > 0)
             parts.push(k + " " + cv(c, k));
     }
+    for (const k of PITCH) {
+        if (cv(c, k) > 0)
+            parts.push(k + " " + cv(c, k));
+    }
     return parts.join(" · ");
 }
 function subObj(c, pre, keys) {
@@ -544,7 +556,7 @@ function structCounts(c) {
     return {
         CC: { total: cv(c, "CC"), hit: subObj(c, "CC", CC_HIT), throw: subObj(c, "CC", CC_TH), no_throw: cv(c, "CC.noThrow") },
         E: { total: cv(c, "E"), what: subObj(c, "E", E_WHAT), recovery: subObj(c, "E", E_REC), no_recovery: cv(c, "E.noRec") },
-        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"),
+        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"), BB: cv(c, "BB"), K: cv(c, "K"),
     };
 }
 function legacyText(t) {
@@ -796,13 +808,19 @@ function persist() {
 function saveSettings() { writeStore(K_SET, SET); }
 
 // Setup link: #k=KEY&u=URL&s=ScoutName is read once, saved, then removed from the address bar.
+function cleanKey(s) {
+  var v = String(s == null ? "" : s).trim();
+  v = v.replace(/^['"]+|['"]+$/g, "").trim();
+  v = v.replace(/[\/\s]+$/g, "").trim();
+  return v;
+}
 function readHash() {
   var h = location.hash.replace(/^#/, "");
   if (!h) return false;
   var p = {};
   h.split("&").forEach(function (part) { var i = part.indexOf("="); if (i > 0) p[decodeURIComponent(part.slice(0, i))] = decodeURIComponent(part.slice(i + 1)); });
   var changed = false;
-  if (p.k) { SET.key = p.k.trim(); changed = true; }
+  if (p.k) { SET.key = cleanKey(p.k); changed = true; }
   if (p.u) { SET.url = p.u.trim(); changed = true; }
   if (p.s !== undefined) { S.scout = p.s.trim().slice(0, 40); changed = true; }
   if (changed) {
@@ -882,13 +900,15 @@ function syncLine() {
   else if (SET.lastSync) parts.push("Last synced " + fmtTime(SET.lastSync));
   else parts.push("Not synced yet.");
   return '<div class="card syncline"><div class="sub" style="flex:1 1 180px;min-width:0">' + esc(parts.join(" ")) + "</div>" +
-    (syncReady() ? '<div style="flex:0 1 150px;min-width:0;display:flex">' + tap("Sync now", "syncNow", { small: true, basis: 120, disabled: UI.syncing }) + "</div>" : '<div style="flex:0 1 150px;min-width:0;display:flex">' + tap("Set up sync", "settings", { small: true, basis: 120 }) + "</div>") + "</div>";
+    (syncReady() ? '<div style="flex:0 1 150px;min-width:0;display:flex">' + tap("Sync now", "syncNow", { small: true, basis: 120 }) + "</div>" : '<div style="flex:0 1 150px;min-width:0;display:flex">' + tap("Set up sync", "settings", { small: true, basis: 120 }) + "</div>") + "</div>";
 }
 function syncErrText(e) {
-  if (e === "bad_key") return "The sync key was not accepted. Check it in Settings.";
+  if (e === "bad_key") return "Key not accepted. Check it in Settings.";
   if (e === "scout_name_required") return "Enter your scout name in Settings to sync.";
   if (e === "offline") return "Offline. Your entries are saved here and will sync when you are back online.";
-  return "Sync did not finish (" + e + "). It will try again; your entries are saved here.";
+  if (e === "timeout") return "Sync timed out, will retry.";
+  if (e === "network") return "Could not reach the sync server. Will retry.";
+  return "Sync did not finish. It will try again; your entries are saved here.";
 }
 function homeView() {
   var list = players();
@@ -935,7 +955,7 @@ function homeView() {
   html += '<div class="card"><h2>Add a player</h2><div class="row" style="align-items:flex-end"><div class="f" style="flex:2 1 150px"><label class="fld" for="addName">Name (returning or new player)</label><input type="text" id="addName" data-in="addName" placeholder="First Last" value="' + esc(UI.addName) + '"></div>' +
     '<div class="f"><label class="fld" for="addTeam">Current team</label><select id="addTeam" data-in="addTeam"><option value="">Returning / none</option>' + TEAMS.map(function (t) { return '<option value="' + esc(t) + '"' + (UI.addTeam === t ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div>" + tap("Add player", "addPlayer", { basis: 140 }) + "</div>" + (UI.addMsg ? '<div class="sub" style="margin-top:8px">' + esc(UI.addMsg) + "</div>" : "") + "</div>";
   // Legend
-  html += '<div class="card"><h2>Legend</h2><div class="sub" style="margin-bottom:10px">How plays log: CC, then Gr, LD or PF, then GTh or ETh. E, then what happened, then GRec, BRec or Neither. At any step, tap Done to record the play as-is, for example a clean catch with no throw. Cancel backs out without logging. GSt, SPl and GBR log in one tap. You can mark more than one position played that day. Hustle and Running are one choice per observation. Unsaved entries stay with each player until you tap Save observation. Each play keeps the game date it was logged with. Tap Edit on a saved observation to change it; your unsaved draft is kept.</div><div class="legend">' +
+  html += '<div class="card"><h2>Legend</h2><div class="sub" style="margin-bottom:10px">How plays log: CC, then Gr, LD or PF, then GTh or ETh. E, then what happened, then GRec, BRec or Neither. At any step, tap Done to record the play as-is, for example a clean catch with no throw. Cancel backs out without logging. GSt, SPl and GBR log in one tap. You can mark more than one position played that day. When P is marked for that day, a Pitching card logs walks (BB) and strikeouts (K). Hustle and Running are one choice per observation. Unsaved entries stay with each player until you tap Save observation. Each play keeps the game date it was logged with. Tap Edit on a saved observation to change it; your unsaved draft is kept.</div><div class="legend">' +
     LEGEND.map(function (x) { return "<div><b>" + esc(x[0]) + '</b> — <span class="sub">' + esc(x[1]) + "</span></div>"; }).join("") + "</div></div>";
   return html;
 }
@@ -1012,6 +1032,21 @@ function detailHtml(p, e) {
   h += '<div class="row" style="align-items:flex-end"><div class="f"><div class="sub" style="margin-bottom:4px">Game date (new plays use this date; earlier plays keep the date they were logged)</div><input type="date" data-in="date" data-n="' + esc(n) + '" value="' + esc(draft.date) + '"></div>' +
     '<div class="f"><label class="fld">Opponent (optional)</label><select data-in="opp" data-n="' + esc(n) + '"><option value="">Not set</option>' + TEAMS.map(function (t) { return '<option value="' + esc(t) + '"' + (draft.opp === t ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div></div>";
   h += '<div class="sub" style="margin:12px 0 6px">Positions she played that day (tap all that apply)</div><div class="row">' + POS.map(function (x) { return tap(x, "dpos", { n: n, v: x, small: true, on: draft.pos.indexOf(x) >= 0, basis: 64 }); }).join("") + "</div>";
+  var nBB = 0, nK = 0;
+  (draft.plays || []).forEach(function (pl) { if (pl.type === "BB") nBB += 1; if (pl.type === "K") nK += 1; });
+  // Pitching card keys off this observation's positions for that day, not her usual/roster positions.
+  if (draft.pos.indexOf("P") >= 0 || nBB || nK) {
+    h += '<div class="card" style="margin:12px 0 0">';
+    h += "<h2>Pitching</h2>";
+    if (draft.pos.indexOf("P") < 0) h += '<div class="sub" style="margin-bottom:8px">P is not marked for this day. These walk and strikeout counts are kept.</div>';
+    else h += '<div class="sub" style="margin-bottom:8px">Walks and strikeouts of batters she faced.</div>';
+    [["BB", "Walk", nBB], ["K", "Strikeout", nK]].forEach(function (row) {
+      h += '<div class="pitchrow">' +
+        '<button type="button" class="tap pri add" data-act="pitchAdd" data-n="' + esc(n) + '" data-v="' + row[0] + '">+' + row[0] + '<span class="big">' + esc(row[1] + "s · " + row[2]) + "</span></button>" +
+        '<button type="button" class="tap undo" data-act="pitchUndo" data-n="' + esc(n) + '" data-v="' + row[0] + '"' + (row[2] ? "" : " disabled") + ' aria-label="Undo ' + esc(row[1]) + '">−</button></div>';
+    });
+    h += "</div>";
+  }
   h += '<div class="sub" style="margin:12px 0 6px">Plays (tap CC or E and follow the steps; tap Done to stop early; GSt, SPl and GBR log in one tap)</div>';
   if (!seq) {
     h += '<div class="row">' + tap("CC", "seq", { n: n, v: "CC", basis: 90 }) + tap("E", "seq", { n: n, v: "E", basis: 90 }) + SINGLES.map(function (k) { return tap(k, "single", { n: n, v: k, basis: 90 }); }).join("") + "</div>";
@@ -1232,25 +1267,35 @@ function copyText(text, okMsg) {
 
 // ---------- Sync ----------
 var syncTimer = null, retryTimer = null, retryDelay = 30000, syncAgain = false;
+var syncAbort = null, syncGen = 0, SYNC_TIMEOUT_MS = 25000;
 function syncSoon(ms) {
   if (!syncReady()) return;
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(syncNow, ms);
+  syncTimer = setTimeout(function () { syncNow(); }, ms);
 }
 function scheduleRetry() {
   clearTimeout(retryTimer);
-  retryTimer = setTimeout(syncNow, retryDelay);
+  retryTimer = setTimeout(function () { syncNow(); }, retryDelay);
   retryDelay = Math.min(retryDelay * 2, 10 * 60 * 1000);
 }
-function syncNow() {
+function syncNow(opts) {
   if (!syncReady()) { render(); return; }
-  if (UI.syncing) { syncAgain = true; return; }
+  opts = opts || {};
+  // A stuck in-flight request can be replaced by tapping Sync now (force). Automatic calls still wait their turn.
+  if (UI.syncing && !opts.force) { syncAgain = true; return; }
+  if (syncAbort) { try { syncAbort.abort(); } catch (e) {} }
+  var myGen = ++syncGen;
+  var ctrl = new AbortController();
+  syncAbort = ctrl;
   clearTimeout(syncTimer);
   UI.syncing = true; render();
+  var timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, SYNC_TIMEOUT_MS);
+  function stillMine() { return myGen === syncGen; }
   var body = JSON.stringify({ k: SET.key, action: "sync", pkg: buildPackage() });
-  fetch(syncUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body, redirect: "follow", cache: "no-store" })
+  fetch(syncUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body, redirect: "follow", cache: "no-store", signal: ctrl.signal })
     .then(function (r) { return r.json(); })
     .then(function (j) {
+      if (!stillMine()) return;
       if (!j || !j.ok) {
         var err = (j && j.error) || "no_response";
         SET.lastErr = err;
@@ -1270,12 +1315,21 @@ function syncNow() {
       }
       SET.lastSync = Date.now(); SET.lastErr = ""; SET.pending = false; retryDelay = 30000;
     })
-    .catch(function () {
-      SET.lastErr = navigator.onLine === false ? "offline" : "network";
+    .catch(function (err) {
+      if (!stillMine()) return;
+      var aborted = err && (err.name === "AbortError" || err === "timeout");
+      SET.lastErr = navigator.onLine === false ? "offline" : (aborted ? "timeout" : "network");
       SET.pending = true; scheduleRetry();
     })
     .then(function () {
-      UI.syncing = false; saveSettings(); render();
+      clearTimeout(timer);
+      if (!stillMine()) return;
+      if (syncAbort === ctrl) syncAbort = null;
+      UI.syncing = false;
+      if (UI.view === "settings") {
+        UI.setMsg = SET.lastErr ? syncErrText(SET.lastErr) : "Synced just now.";
+      }
+      saveSettings(); render();
       if (syncAgain) { syncAgain = false; syncSoon(500); }
     });
 }
@@ -1298,7 +1352,7 @@ document.addEventListener("click", function (ev) {
     case "saveSettings": saveSettings(); writeStore(K_STATE, S); UI.setMsg = syncReady() ? "Saved. Syncing…" : "Saved on this device."; render(); syncNow(); break;
     case "share": shareLink(); break;
     case "copySetup": copyText(baseUrl() + "#k=" + encodeURIComponent(SET.key) + (SET.url ? "&u=" + encodeURIComponent(SET.url) : ""), "Setup link copied. Open it on your other device."); break;
-    case "syncNow": syncNow(); break;
+    case "syncNow": syncNow({ force: true }); break;
     case "tab": UI.tab = v; UI.showAll = false; render(); break;
     case "sort": UI.sortBy = v; render(); break;
     case "showAll": UI.showAll = !UI.showAll; render(); break;
@@ -1339,6 +1393,18 @@ document.addEventListener("click", function (ev) {
       addPlay(n, pl); render(); break;
     case "seqCancel": UI.seq = null; render(); break;
     case "single": addPlay(n, { type: v }); render(); break;
+    case "pitchAdd":
+      if (PITCH.indexOf(v) < 0) break;
+      addPlay(n, { type: v }); render(); break;
+    case "pitchUndo":
+      if (PITCH.indexOf(v) < 0) break;
+      setForm(n, function (s) {
+        var i = -1;
+        for (var j = s.plays.length - 1; j >= 0; j--) if (s.plays[j].type === v) { i = j; break; }
+        if (i < 0) return s;
+        return Object.assign({}, s, { plays: s.plays.filter(function (_x, k) { return k !== i; }) });
+      });
+      render(); break;
     case "dpos": setForm(n, function (s) { var nx = s.pos.indexOf(v) >= 0 ? s.pos.filter(function (x) { return x !== v; }) : s.pos.concat([v]); return Object.assign({}, s, { pos: POS.filter(function (x) { return nx.indexOf(x) >= 0; }) }); }); render(); break;
     case "rmPlay": var idx = Number(v); setForm(n, function (s) { return Object.assign({}, s, { plays: s.plays.filter(function (_x, j) { return j !== idx; }) }); }); render(); break;
     case "undo": setForm(n, function (s) { return Object.assign({}, s, { plays: s.plays.slice(0, -1) }); }); render(); break;
@@ -1377,7 +1443,21 @@ document.addEventListener("input", function (ev) {
   else if (k === "newq") { UI.newQ = val; var b = t.closest(".row").querySelector('[data-act="qAdd"]'); if (b) b.disabled = !val.trim(); }
   else if (k === "note") { setForm(n, function (s) { return Object.assign({}, s, { note: val }); }); updateFormButtons(n); }
   else if (k === "addName") UI.addName = val;
-  else if (k === "setKey") { var vv = val.trim(); var mk = vv.match(/[#&?]k=([^&\s]+)/); if (mk) { try { vv = decodeURIComponent(mk[1]); } catch (e) { vv = mk[1]; } var ms = val.match(/[#&?]s=([^&\s]+)/); if (ms) { try { SET.scout = decodeURIComponent(ms[1]); } catch (e2) {} } } SET.key = vv; }
+  else if (k === "setKey") {
+    var vv = val.trim();
+    var mk = vv.match(/[#&?]k=([^&\s#]+)/);
+    if (mk) {
+      try { vv = decodeURIComponent(mk[1]); } catch (e) { vv = mk[1]; }
+      var ms = val.match(/[#&?]s=([^&\s#]+)/);
+      if (ms) {
+        try { S.scout = decodeURIComponent(ms[1]).slice(0, 40); } catch (e2) { S.scout = String(ms[1] || "").slice(0, 40); }
+        persist();
+      }
+      SET.key = cleanKey(vv);
+      saveSettings();
+      render();
+    } else SET.key = cleanKey(vv);
+  }
   else if (k === "setUrl") SET.url = val.trim();
   else if (k === "scoutName") { S.scout = val.slice(0, 40); persist(); }
 });
@@ -1403,7 +1483,24 @@ document.addEventListener("visibilitychange", function () {
 });
 window.addEventListener("pagehide", function () { writeStore(K_STATE, S); });
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(function () {}); });
+  // iOS Home Screen apps can keep an old SW in control for a long time unless we ask for an update
+  // and reload once the new worker claims the page. updateViaCache: "none" avoids a cached sw.js.
+  var swReloaded = false;
+  if (navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (swReloaded) return;
+      swReloaded = true;
+      location.reload();
+    });
+  }
+  function swUpdate(reg) { if (reg && reg.update) { try { reg.update(); } catch (e) {} } }
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js", { scope: "./", updateViaCache: "none" }).then(function (reg) {
+      swUpdate(reg);
+      document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") swUpdate(reg); });
+      window.addEventListener("pageshow", function () { swUpdate(reg); });
+    }).catch(function () {});
+  });
 }
 persist();
 render();

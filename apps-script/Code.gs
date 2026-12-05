@@ -36,6 +36,7 @@ const CC_TH = ["GTh", "ETh"];
 const E_WHAT = ["Gr", "PF", "LD", "DroppedTh", "BadTh", "IncP", "IncBR"];
 const E_REC = ["GRec", "BRec", "none"];
 const SINGLES = ["GSt", "SPl", "GBR"];
+const PITCH = ["BB", "K"];
 const HUSTLE = ["LH", "MH", "HH"];
 const RUN = ["FastR", "AvgR", "SlowR"];
 const OLD_SPEED = { fast: "FastR", avg: "AvgR", slow: "SlowR" };
@@ -47,6 +48,7 @@ const LEGEND = [
     ["GRec", "Good recovery"], ["BRec", "Bad recovery"], ["Neither", "No recovery either way (after an E)"],
     ["Done", "Log the play with the choices made so far and stop (no further step)"],
     ["GSt", "Good stop"], ["SPl", "Smart play"], ["GBR", "Good baserunning"],
+    ["BB", "Walk"], ["K", "Strikeout"],
     ["LH", "Low hustle"], ["MH", "Medium hustle"], ["HH", "High hustle"],
     ["FastR", "Fast runner"], ["AvgR", "Average runner"], ["SlowR", "Slow runner"],
 ];
@@ -148,6 +150,8 @@ function cleanPlay(x) {
         return applyPlayDate(out, p);
     }
     if (typeof p.type === "string" && SINGLES.indexOf(p.type) >= 0)
+        return applyPlayDate({ type: p.type }, p);
+    if (typeof p.type === "string" && PITCH.indexOf(p.type) >= 0)
         return applyPlayDate({ type: p.type }, p);
     return null;
 }
@@ -480,6 +484,10 @@ function playsText(c) {
         if (cv(c, k) > 0)
             parts.push(k + " " + cv(c, k));
     }
+    for (const k of PITCH) {
+        if (cv(c, k) > 0)
+            parts.push(k + " " + cv(c, k));
+    }
     return parts.join(" · ");
 }
 function subObj(c, pre, keys) {
@@ -492,7 +500,7 @@ function structCounts(c) {
     return {
         CC: { total: cv(c, "CC"), hit: subObj(c, "CC", CC_HIT), throw: subObj(c, "CC", CC_TH), no_throw: cv(c, "CC.noThrow") },
         E: { total: cv(c, "E"), what: subObj(c, "E", E_WHAT), recovery: subObj(c, "E", E_REC), no_recovery: cv(c, "E.noRec") },
-        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"),
+        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"), BB: cv(c, "BB"), K: cv(c, "K"),
     };
 }
 function legacyText(t) {
