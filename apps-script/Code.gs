@@ -43,6 +43,13 @@ const H_POWER = ["HHard", "HAvg", "HWeak"];
 const H_RESULT = ["Hit", "Out", "EFC"];
 const HUSTLE = ["LH", "MH", "HH"];
 const RUN = ["FastR", "AvgR", "SlowR"];
+const MAKEUP = [
+    { k: "selfCrit", label: "Self-Critical" },
+    { k: "critOthers", label: "Critical of Others" },
+    { k: "sunshine", label: "Ray of Sunshine" },
+    { k: "blackCloud", label: "Little Black Cloud" },
+];
+const MAKEUP_KEYS = MAKEUP.map((x) => x.k);
 const OLD_SPEED = { fast: "FastR", avg: "AvgR", slow: "SlowR" };
 const LEGEND = [
     ["CC", "Clean catch"], ["E", "Error"],
@@ -61,6 +68,10 @@ const LEGEND = [
     ["LH", "Low hustle"], ["MH", "Medium hustle"], ["HH", "High hustle"],
     ["FastR", "Fast runner"], ["AvgR", "Average runner"], ["SlowR", "Slow runner"],
     ["Morale Asset - Yes", "notably positive, non-complainer"],
+    ["Self-Critical", "tends to be hard on herself"],
+    ["Critical of Others", "tends to be critical of teammates or others"],
+    ["Ray of Sunshine", "notably upbeat, lifts the team"],
+    ["Little Black Cloud", "tends to bring the mood down"],
 ];
 function recLabel(k) { return k === "none" ? "Neither" : k; }
 function hitDirLabel(k) { return k === "HNS" ? "Not Sure" : k; }
@@ -96,6 +107,32 @@ function hitPowerLabel(k) { return k === "HHard" ? "Hard" : k === "HAvg" ? "Aver
 function hustleLabel(k) { return k === "LH" ? "Low" : k === "MH" ? "Medium" : k === "HH" ? "High" : k; }
 function runLabel(k) { return k === "FastR" ? "Fast" : k === "AvgR" ? "Average" : k === "SlowR" ? "Slow" : k; }
 function armLabel(k) { return k === "strong" ? "Strong" : k === "average" ? "Average" : k === "weak" ? "Weak" : k; }
+function makeupLabel(k) {
+    for (const x of MAKEUP) {
+        if (x.k === k)
+            return x.label;
+    }
+    return k;
+}
+function cleanMakeup(v) {
+    if (!Array.isArray(v))
+        return [];
+    const out = [];
+    for (const k of MAKEUP_KEYS) {
+        if (v.indexOf(k) >= 0 && out.indexOf(k) < 0)
+            out.push(k);
+    }
+    return out;
+}
+function toggleMakeup(list, k) {
+    const cur = (list || []).slice();
+    const i = cur.indexOf(k);
+    if (i >= 0)
+        cur.splice(i, 1);
+    else if (MAKEUP_KEYS.indexOf(k) >= 0)
+        cur.push(k);
+    return cleanMakeup(cur);
+}
 function playButtonLabel(k) {
     if (k === "CC")
         return "Clean catch";
@@ -144,6 +181,9 @@ function cleanRead(raw) {
         out.run = run;
     if (cleanMorale(r.morale))
         out.morale = true;
+    const mk = cleanMakeup(r.makeup);
+    if (mk.length)
+        out.makeup = mk;
     if (!readHasContent(out) && !out.u)
         return null;
     return out;
@@ -151,7 +191,7 @@ function cleanRead(raw) {
 function readHasContent(r) {
     if (!r)
         return false;
-    return !!(r.hitDir || r.hitDepth || r.hitPower || (r.hitNote && r.hitNote.trim()) || (r.fieldNote && r.fieldNote.trim()) || (r.pitchNote && r.pitchNote.trim()) || r.arm || r.run || r.morale);
+    return !!(r.hitDir || r.hitDepth || r.hitPower || (r.hitNote && r.hitNote.trim()) || (r.fieldNote && r.fieldNote.trim()) || (r.pitchNote && r.pitchNote.trim()) || r.arm || r.run || r.morale || (r.makeup && r.makeup.length));
 }
 function readTendencyText(r) {
     if (!r || !r.hitDir)
@@ -177,7 +217,7 @@ const PS_FIELDS = ["st", "g", "p", "likes", "qs", "read"];
 function rowId(name) { return "scout-" + name.replace(/[^a-zA-Z0-9]/g, "-"); }
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
 function today() { const d = new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
-function newDraft() { return { date: today(), opp: "", pos: [], plays: [], arm: "", hustle: "", run: "", morale: false, note: "", u: 0 }; }
+function newDraft() { return { date: today(), opp: "", pos: [], plays: [], arm: "", hustle: "", run: "", morale: false, makeup: [], note: "", u: 0 }; }
 function playLabel(p) {
     if (p.type === "CC")
         return ["CC", p.hit, p.throw].filter((x) => !!x).join(" · ");
@@ -215,7 +255,7 @@ function groupPlaysByDate(plays, fallback) {
 function draftHasContent(d) {
     if (!d)
         return false;
-    return d.plays.length > 0 || d.pos.length > 0 || !!d.arm || !!d.hustle || !!d.run || !!d.morale || d.note.trim().length > 0 || !!d.opp || (d.date !== "" && d.date !== today());
+    return d.plays.length > 0 || d.pos.length > 0 || !!d.arm || !!d.hustle || !!d.run || !!d.morale || (d.makeup && d.makeup.length > 0) || d.note.trim().length > 0 || !!d.opp || (d.date !== "" && d.date !== today());
 }
 function draftBadge(d) {
     if (!draftHasContent(d) || !d)
@@ -305,6 +345,7 @@ function cleanDraft(raw) {
         hustle: oneOf(d.hustle, HUSTLE, ""),
         run: oneOf(d.run, RUN, ""),
         morale: cleanMorale(d.morale),
+        makeup: cleanMakeup(d.makeup),
         note: typeof d.note === "string" ? d.note : "",
         u: typeof d.u === "number" && isFinite(d.u) && d.u > 0 ? d.u : 0,
     };
@@ -334,7 +375,7 @@ function cleanObs(o) {
         date: typeof o.date === "string" ? o.date : "", opp: typeof o.opp === "string" ? o.opp : "",
         pos: cleanPosList(o.pos), t, plays,
         arm: oneOf(o.arm, ["strong", "average", "weak"], ""), hands: oneOf(o.hands, ["sure", "ok", "shaky"], ""),
-        hustle: oneOf(o.hustle, HUSTLE, ""), run, morale: cleanMorale(o.morale), note: typeof o.note === "string" ? o.note : "",
+        hustle: oneOf(o.hustle, HUSTLE, ""), run, morale: cleanMorale(o.morale), makeup: cleanMakeup(o.makeup), note: typeof o.note === "string" ? o.note : "",
         u: typeof o.u === "number" && isFinite(o.u) && o.u > 0 ? o.u : 0,
     };
 }
@@ -836,6 +877,7 @@ function summarize(obs) {
     const all = [];
     const scouts = {};
     let moraleN = 0;
+    const makeupN = {};
     for (const o of obs) {
         const sn = isJulia(o.scout) ? "Julia" : o.scout.trim();
         scouts[sn] = (scouts[sn] || 0) + 1;
@@ -853,6 +895,8 @@ function summarize(obs) {
             run[o.run] = (run[o.run] || 0) + 1;
         if (o.morale)
             moraleN += 1;
+        for (const k of cleanMakeup(o.makeup))
+            makeupN[k] = (makeupN[k] || 0) + 1;
         for (const pos of o.pos)
             played[pos] = (played[pos] || 0) + 1;
     }
@@ -890,7 +934,7 @@ function summarize(obs) {
         why = fmt1(good) + " good plays of " + n + " (" + Math.round((good / n) * 100) + "%; an E with GRec counts half).";
     }
     const playedTxt = Object.keys(played).sort((a, b) => played[b] - played[a]).map((k) => k + " (" + played[k] + ")").join(", ");
-    return { tot, c, good, bad, n, share, arm: topKey(arm), hands: topKey(hands), hustle: topKey(hustle), run: topKey(run), played: playedTxt, scouts, suggested, why, morale: moraleN };
+    return { tot, c, good, bad, n, share, arm: topKey(arm), hands: topKey(hands), hustle: topKey(hustle), run: topKey(run), played: playedTxt, scouts, suggested, why, morale: moraleN, makeup: makeupN };
 }
 
 // ---------- Sync core (shared by the app and the Apps Script server; pure functions) ----------
