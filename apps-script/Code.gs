@@ -37,7 +37,7 @@ const E_WHAT = ["Gr", "PF", "LD", "DroppedTh", "BadTh", "IncP", "IncBR"];
 const E_REC = ["GRec", "BRec", "none"];
 const SINGLES = ["GSt", "SPl", "GBR", "GTh"];
 const PITCH = ["BB", "K"];
-const H_DIR = ["HL", "HC", "HR", "HA"];
+const H_DIR = ["HL", "HC", "HR", "HA", "HNS"];
 const H_DEPTH = ["HInf", "HGap", "HLong"];
 const H_POWER = ["HHard", "HAvg", "HWeak"];
 const HUSTLE = ["LH", "MH", "HH"];
@@ -52,6 +52,7 @@ const LEGEND = [
     ["Done", "Log the play with the choices made so far and stop (no further step)"],
     ["GSt", "Good stop"], ["SPl", "Smart play"], ["GBR", "Good baserunning"],
     ["HL", "Hits left"], ["HC", "Hits center"], ["HR", "Hits right"], ["HA", "Hits anywhere / all fields"],
+    ["Not Sure", "direction tendency not known yet"],
     ["HInf", "Hits to infield"], ["HGap", "Hits between infield and outfield"], ["HLong", "Hits deep / long"],
     ["HHard", "Hits hard"], ["HAvg", "Hits average"], ["HWeak", "Hits weak"],
     ["BB", "Walk"], ["K", "Strikeout"],
@@ -60,6 +61,7 @@ const LEGEND = [
     ["Morale Asset - Yes", "notably positive, non-complainer"],
 ];
 function recLabel(k) { return k === "none" ? "Neither" : k; }
+function hitDirLabel(k) { return k === "HNS" ? "Not Sure" : k; }
 // Legacy tallies: older observations only. Shown read-only and still counted in the suggested grade.
 const TALLIES = [
     { k: "cc", label: "Clean catch", good: true },
@@ -81,7 +83,7 @@ function playLabel(p) {
     if (p.type === "E")
         return ["E", p.what, p.rec ? recLabel(p.rec) : ""].filter((x) => !!x).join(" · ");
     if (p.type === "H")
-        return [p.dir, p.depth, p.power].filter((x) => !!x).join(" · ") || "H";
+        return [p.dir ? hitDirLabel(p.dir) : "", p.depth, p.power].filter((x) => !!x).join(" · ") || "H";
     return p.type;
 }
 function playDateOf(p, fallback) {
@@ -525,7 +527,7 @@ function playsText(c) {
 function hitsText(c) {
     if (cv(c, "H") <= 0)
         return "";
-    const groups = [H_DIR, H_DEPTH, H_POWER].map((keys) => keys.filter((k) => cv(c, "H." + k) > 0).map((k) => k + " " + cv(c, "H." + k)).join(", "));
+    const groups = [H_DIR, H_DEPTH, H_POWER].map((keys) => keys.filter((k) => cv(c, "H." + k) > 0).map((k) => (k === "HNS" ? "Not Sure" : k) + " " + cv(c, "H." + k)).join(", "));
     const extra = groups.filter((s) => s.length > 0).join("; ");
     return "Hits " + cv(c, "H") + (extra ? " (" + extra + ")" : "");
 }

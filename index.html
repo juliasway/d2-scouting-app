@@ -93,7 +93,7 @@ const E_WHAT = ["Gr", "PF", "LD", "DroppedTh", "BadTh", "IncP", "IncBR"];
 const E_REC = ["GRec", "BRec", "none"];
 const SINGLES = ["GSt", "SPl", "GBR", "GTh"];
 const PITCH = ["BB", "K"];
-const H_DIR = ["HL", "HC", "HR", "HA"];
+const H_DIR = ["HL", "HC", "HR", "HA", "HNS"];
 const H_DEPTH = ["HInf", "HGap", "HLong"];
 const H_POWER = ["HHard", "HAvg", "HWeak"];
 const HUSTLE = ["LH", "MH", "HH"];
@@ -108,6 +108,7 @@ const LEGEND = [
     ["Done", "Log the play with the choices made so far and stop (no further step)"],
     ["GSt", "Good stop"], ["SPl", "Smart play"], ["GBR", "Good baserunning"],
     ["HL", "Hits left"], ["HC", "Hits center"], ["HR", "Hits right"], ["HA", "Hits anywhere / all fields"],
+    ["Not Sure", "direction tendency not known yet"],
     ["HInf", "Hits to infield"], ["HGap", "Hits between infield and outfield"], ["HLong", "Hits deep / long"],
     ["HHard", "Hits hard"], ["HAvg", "Hits average"], ["HWeak", "Hits weak"],
     ["BB", "Walk"], ["K", "Strikeout"],
@@ -116,6 +117,7 @@ const LEGEND = [
     ["Morale Asset - Yes", "notably positive, non-complainer"],
 ];
 function recLabel(k) { return k === "none" ? "Neither" : k; }
+function hitDirLabel(k) { return k === "HNS" ? "Not Sure" : k; }
 // Legacy tallies: older observations only. Shown read-only and still counted in the suggested grade.
 const TALLIES = [
     { k: "cc", label: "Clean catch", good: true },
@@ -137,7 +139,7 @@ function playLabel(p) {
     if (p.type === "E")
         return ["E", p.what, p.rec ? recLabel(p.rec) : ""].filter((x) => !!x).join(" · ");
     if (p.type === "H")
-        return [p.dir, p.depth, p.power].filter((x) => !!x).join(" · ") || "H";
+        return [p.dir ? hitDirLabel(p.dir) : "", p.depth, p.power].filter((x) => !!x).join(" · ") || "H";
     return p.type;
 }
 function playDateOf(p, fallback) {
@@ -581,7 +583,7 @@ function playsText(c) {
 function hitsText(c) {
     if (cv(c, "H") <= 0)
         return "";
-    const groups = [H_DIR, H_DEPTH, H_POWER].map((keys) => keys.filter((k) => cv(c, "H." + k) > 0).map((k) => k + " " + cv(c, "H." + k)).join(", "));
+    const groups = [H_DIR, H_DEPTH, H_POWER].map((keys) => keys.filter((k) => cv(c, "H." + k) > 0).map((k) => (k === "HNS" ? "Not Sure" : k) + " " + cv(c, "H." + k)).join(", "));
     const extra = groups.filter((s) => s.length > 0).join("; ");
     return "Hits " + cv(c, "H") + (extra ? " (" + extra + ")" : "");
 }
@@ -1109,12 +1111,13 @@ function detailHtml(p, e) {
   h += '<div class="card" style="margin:12px 0 0"><h2>Hitting Data</h2>';
   h += '<div class="sub" style="margin-bottom:8px">Direction, then how deep, then how hard. Tap Done to save what you have so far.</div>';
   if (!hitSeq) {
-    h += '<div class="sub" style="margin-bottom:6px">Direction</div><div class="row">' + H_DIR.map(function (k) { return tap(k, "hitStart", { n: n, v: k, basis: 72 }); }).join("") + "</div>";
+    h += '<div class="sub" style="margin-bottom:6px">Direction</div><div class="row">' + H_DIR.filter(function (k) { return k !== "HNS"; }).map(function (k) { return tap(k, "hitStart", { n: n, v: k, basis: 72 }); }).join("") + "</div>";
+    h += '<div class="row" style="margin-top:8px">' + tap("Not Sure", "hitStart", { n: n, v: "HNS", basis: 200 }) + "</div>";
   } else if (!hitSeq.depth) {
-    h += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitSeq.dir + ": how deep? Or tap Done to stop here.") + '</div><div class="row">' + H_DEPTH.map(function (k) { return tap(k, "hitStep", { n: n, v: k, basis: 90 }); }).join("") + "</div>" +
+    h += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitDirLabel(hitSeq.dir) + ": how deep? Or tap Done to stop here.") + '</div><div class="row">' + H_DEPTH.map(function (k) { return tap(k, "hitStep", { n: n, v: k, basis: 90 }); }).join("") + "</div>" +
       '<div class="row" style="margin-top:8px">' + tap("Back", "hitBack", { small: true, basis: 80 }) + tap("Done", "hitDone", { n: n, small: true, primary: true, basis: 80 }) + tap("Cancel", "hitCancel", { small: true, basis: 80 }) + "</div></div>";
   } else {
-    h += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitSeq.dir + " · " + hitSeq.depth + ": how hard? Or tap Done to stop here.") + '</div><div class="row">' + H_POWER.map(function (k) { return tap(k, "hitStep", { n: n, v: k, basis: 90 }); }).join("") + "</div>" +
+    h += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitDirLabel(hitSeq.dir) + " · " + hitSeq.depth + ": how hard? Or tap Done to stop here.") + '</div><div class="row">' + H_POWER.map(function (k) { return tap(k, "hitStep", { n: n, v: k, basis: 90 }); }).join("") + "</div>" +
       '<div class="row" style="margin-top:8px">' + tap("Back", "hitBack", { small: true, basis: 80 }) + tap("Done", "hitDone", { n: n, small: true, primary: true, basis: 80 }) + tap("Cancel", "hitCancel", { small: true, basis: 80 }) + "</div></div>";
   }
   h += "</div>";
