@@ -1,6 +1,6 @@
 /* D2 Scouting App: offline shell. Data lives in the browser's storage and the sync sheet, never in this cache.
    Bump CACHE on every deploy so phones pick up the new version. Paths are relative so it works under a GitHub Pages project path. */
-const CACHE = "d2-scouting-v8";
+const CACHE = "d2-scouting-v9";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./hero.jpg"];
 
 self.addEventListener("install", (event) => {

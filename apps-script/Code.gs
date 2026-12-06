@@ -65,6 +65,104 @@ const LEGEND = [
 function recLabel(k) { return k === "none" ? "Neither" : k; }
 function hitDirLabel(k) { return k === "HNS" ? "Not Sure" : k; }
 function hitResultLabel(k) { return k === "EFC" ? "Error/FC" : k; }
+function hitDirPlain(k) {
+    if (k === "HL")
+        return "Left field";
+    if (k === "HC")
+        return "Center field";
+    if (k === "HR")
+        return "Right field";
+    if (k === "HA")
+        return "All fields";
+    if (k === "HNS")
+        return "Not Sure";
+    return k || "—";
+}
+function hitDirButton(k) {
+    if (k === "HL")
+        return "Hits left";
+    if (k === "HC")
+        return "Hits center";
+    if (k === "HR")
+        return "Hits right";
+    if (k === "HA")
+        return "All fields";
+    if (k === "HNS")
+        return "Not Sure";
+    return k;
+}
+function hitDepthLabel(k) { return k === "HInf" ? "Infield" : k === "HGap" ? "Gap" : k === "HLong" ? "Long" : k; }
+function hitPowerLabel(k) { return k === "HHard" ? "Hard" : k === "HAvg" ? "Average" : k === "HWeak" ? "Weak" : k; }
+function hustleLabel(k) { return k === "LH" ? "Low" : k === "MH" ? "Medium" : k === "HH" ? "High" : k; }
+function runLabel(k) { return k === "FastR" ? "Fast" : k === "AvgR" ? "Average" : k === "SlowR" ? "Slow" : k; }
+function armLabel(k) { return k === "strong" ? "Strong" : k === "average" ? "Average" : k === "weak" ? "Weak" : k; }
+function playButtonLabel(k) {
+    if (k === "CC")
+        return "Clean catch";
+    if (k === "E")
+        return "Error";
+    if (k === "GSt")
+        return "Good stop";
+    if (k === "SPl")
+        return "Smart play";
+    if (k === "GTh")
+        return "Good throw";
+    if (k === "GBR")
+        return "Good baserunning";
+    if (k === "BB")
+        return "Walk";
+    if (k === "K")
+        return "Strikeout";
+    return hitDirButton(k) !== k ? hitDirButton(k) : hitDepthLabel(k) !== k ? hitDepthLabel(k) : hitPowerLabel(k) !== k ? hitPowerLabel(k) : k;
+}
+function emptyRead() { return { u: 0 }; }
+function cleanRead(raw) {
+    if (!raw || typeof raw !== "object")
+        return null;
+    const r = raw;
+    const out = { u: typeof r.u === "number" && isFinite(r.u) && r.u > 0 ? r.u : 0 };
+    const dir = oneOf(r.hitDir, H_DIR, "");
+    const depth = oneOf(r.hitDepth, H_DEPTH, "");
+    const power = oneOf(r.hitPower, H_POWER, "");
+    const arm = oneOf(r.arm, ["strong", "average", "weak"], "");
+    const run = oneOf(r.run, RUN, oneOf(typeof r.speed === "string" ? OLD_SPEED[r.speed] : "", RUN, ""));
+    if (dir)
+        out.hitDir = dir;
+    if (depth)
+        out.hitDepth = depth;
+    if (power)
+        out.hitPower = power;
+    if (typeof r.hitNote === "string" && r.hitNote.trim())
+        out.hitNote = r.hitNote.trim().slice(0, 500);
+    if (typeof r.fieldNote === "string" && r.fieldNote.trim())
+        out.fieldNote = r.fieldNote.trim().slice(0, 500);
+    if (typeof r.pitchNote === "string" && r.pitchNote.trim())
+        out.pitchNote = r.pitchNote.trim().slice(0, 500);
+    if (arm)
+        out.arm = arm;
+    if (run)
+        out.run = run;
+    if (cleanMorale(r.morale))
+        out.morale = true;
+    if (!readHasContent(out) && !out.u)
+        return null;
+    return out;
+}
+function readHasContent(r) {
+    if (!r)
+        return false;
+    return !!(r.hitDir || r.hitDepth || r.hitPower || (r.hitNote && r.hitNote.trim()) || (r.fieldNote && r.fieldNote.trim()) || (r.pitchNote && r.pitchNote.trim()) || r.arm || r.run || r.morale);
+}
+function readTendencyText(r) {
+    if (!r || !r.hitDir)
+        return "";
+    const parts = [hitDirPlain(r.hitDir)];
+    if (r.hitDepth)
+        parts.push(hitDepthLabel(r.hitDepth).toLowerCase());
+    if (r.hitPower)
+        parts.push(hitPowerLabel(r.hitPower).toLowerCase());
+    return parts.join("; ");
+}
 // Legacy tallies: older observations only. Shown read-only and still counted in the suggested grade.
 const TALLIES = [
     { k: "cc", label: "Clean catch", good: true },
@@ -75,7 +173,7 @@ const TALLIES = [
     { k: "hs", label: "Hesitated / afraid of ball", good: false },
 ];
 const LS_KEY = "d2-scouting-app-v1";
-const PS_FIELDS = ["st", "g", "p", "likes", "qs"];
+const PS_FIELDS = ["st", "g", "p", "likes", "qs", "read"];
 function rowId(name) { return "scout-" + name.replace(/[^a-zA-Z0-9]/g, "-"); }
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
 function today() { const d = new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
@@ -264,6 +362,9 @@ function cleanPS(r) {
     if (Array.isArray(r.qs)) {
         out.qs = r.qs.filter((q) => q && typeof q.text === "string" && typeof q.id === "string").map((q) => ({ id: q.id, text: q.text, done: !!q.done }));
     }
+    const rd = cleanRead(r.read);
+    if (rd)
+        out.read = rd;
     if (r.u && typeof r.u === "object") {
         const u = {};
         for (const f of PS_FIELDS) {
@@ -271,6 +372,8 @@ function cleanPS(r) {
             if (typeof v === "number" && isFinite(v) && v > 0)
                 u[f] = v;
         }
+        if (out.read && out.read.u && !u.read)
+            u.read = out.read.u;
         if (Object.keys(u).length > 0)
             out.u = u;
     }
@@ -460,6 +563,7 @@ function eff(s, ps) {
         likes: x.likes !== undefined ? x.likes : "",
         obs: x.obs !== undefined ? x.obs : [],
         qs: x.qs !== undefined ? x.qs : s.q.map((text, i) => ({ id: "s" + i, text, done: false })),
+        read: x.read ? x.read : null,
     };
 }
 function topKey(c) {

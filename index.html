@@ -72,6 +72,23 @@ details>summary{cursor:pointer;font-weight:700;font-size:17px;min-height:44px;di
 .spray-note{font-size:15px;font-weight:700;line-height:1.4;margin-top:8px;overflow-wrap:anywhere}
 .spray.compact{margin:6px 0 0}
 .spray.compact .spray-note{font-size:14px;font-weight:600}
+.chip{flex:0 1 auto;min-height:40px;padding:8px 12px;border-radius:20px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:14px;color:var(--navy);cursor:pointer;touch-action:manipulation}
+.chip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.jump{gap:8px}
+.pname{font-size:18px;font-weight:700;color:var(--navy)}
+.meta{font-size:14px;color:var(--sub);margin:0 0 10px}
+.readrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.readrow b{color:var(--navy)}
+.readrow .v{font-weight:700;color:var(--teal);text-align:right;overflow-wrap:anywhere}
+.note{font-size:15px;margin-top:8px;overflow-wrap:anywhere}
+.section{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 10px;background:var(--card);max-width:100%}
+.sec-h{display:flex;justify-content:space-between;align-items:center;width:100%;gap:8px;background:transparent;border:0;padding:4px 0;min-height:44px;font-size:17px;font-weight:700;color:var(--navy);cursor:pointer;touch-action:manipulation;text-align:left}
+@media (prefers-color-scheme:dark){.sec-h,.pname{color:var(--text)}}
+.sec-h h2{margin:0;font-size:17px;color:inherit}
+.sec-h .chev{font-weight:500;color:var(--ter);font-size:14px;flex:0 0 auto}
+.sec-body{margin-top:6px}
+.hint{font-size:13px;color:var(--ter);margin:0 0 8px;line-height:1.35}
+.seg{margin:0 0 12px}
 .hidden{display:none}
 </style>
 </head>
@@ -127,6 +144,104 @@ const LEGEND = [
 function recLabel(k) { return k === "none" ? "Neither" : k; }
 function hitDirLabel(k) { return k === "HNS" ? "Not Sure" : k; }
 function hitResultLabel(k) { return k === "EFC" ? "Error/FC" : k; }
+function hitDirPlain(k) {
+    if (k === "HL")
+        return "Left field";
+    if (k === "HC")
+        return "Center field";
+    if (k === "HR")
+        return "Right field";
+    if (k === "HA")
+        return "All fields";
+    if (k === "HNS")
+        return "Not Sure";
+    return k || "—";
+}
+function hitDirButton(k) {
+    if (k === "HL")
+        return "Hits left";
+    if (k === "HC")
+        return "Hits center";
+    if (k === "HR")
+        return "Hits right";
+    if (k === "HA")
+        return "All fields";
+    if (k === "HNS")
+        return "Not Sure";
+    return k;
+}
+function hitDepthLabel(k) { return k === "HInf" ? "Infield" : k === "HGap" ? "Gap" : k === "HLong" ? "Long" : k; }
+function hitPowerLabel(k) { return k === "HHard" ? "Hard" : k === "HAvg" ? "Average" : k === "HWeak" ? "Weak" : k; }
+function hustleLabel(k) { return k === "LH" ? "Low" : k === "MH" ? "Medium" : k === "HH" ? "High" : k; }
+function runLabel(k) { return k === "FastR" ? "Fast" : k === "AvgR" ? "Average" : k === "SlowR" ? "Slow" : k; }
+function armLabel(k) { return k === "strong" ? "Strong" : k === "average" ? "Average" : k === "weak" ? "Weak" : k; }
+function playButtonLabel(k) {
+    if (k === "CC")
+        return "Clean catch";
+    if (k === "E")
+        return "Error";
+    if (k === "GSt")
+        return "Good stop";
+    if (k === "SPl")
+        return "Smart play";
+    if (k === "GTh")
+        return "Good throw";
+    if (k === "GBR")
+        return "Good baserunning";
+    if (k === "BB")
+        return "Walk";
+    if (k === "K")
+        return "Strikeout";
+    return hitDirButton(k) !== k ? hitDirButton(k) : hitDepthLabel(k) !== k ? hitDepthLabel(k) : hitPowerLabel(k) !== k ? hitPowerLabel(k) : k;
+}
+function emptyRead() { return { u: 0 }; }
+function cleanRead(raw) {
+    if (!raw || typeof raw !== "object")
+        return null;
+    const r = raw;
+    const out = { u: typeof r.u === "number" && isFinite(r.u) && r.u > 0 ? r.u : 0 };
+    const dir = oneOf(r.hitDir, H_DIR, "");
+    const depth = oneOf(r.hitDepth, H_DEPTH, "");
+    const power = oneOf(r.hitPower, H_POWER, "");
+    const arm = oneOf(r.arm, ["strong", "average", "weak"], "");
+    const run = oneOf(r.run, RUN, oneOf(typeof r.speed === "string" ? OLD_SPEED[r.speed] : "", RUN, ""));
+    if (dir)
+        out.hitDir = dir;
+    if (depth)
+        out.hitDepth = depth;
+    if (power)
+        out.hitPower = power;
+    if (typeof r.hitNote === "string" && r.hitNote.trim())
+        out.hitNote = r.hitNote.trim().slice(0, 500);
+    if (typeof r.fieldNote === "string" && r.fieldNote.trim())
+        out.fieldNote = r.fieldNote.trim().slice(0, 500);
+    if (typeof r.pitchNote === "string" && r.pitchNote.trim())
+        out.pitchNote = r.pitchNote.trim().slice(0, 500);
+    if (arm)
+        out.arm = arm;
+    if (run)
+        out.run = run;
+    if (cleanMorale(r.morale))
+        out.morale = true;
+    if (!readHasContent(out) && !out.u)
+        return null;
+    return out;
+}
+function readHasContent(r) {
+    if (!r)
+        return false;
+    return !!(r.hitDir || r.hitDepth || r.hitPower || (r.hitNote && r.hitNote.trim()) || (r.fieldNote && r.fieldNote.trim()) || (r.pitchNote && r.pitchNote.trim()) || r.arm || r.run || r.morale);
+}
+function readTendencyText(r) {
+    if (!r || !r.hitDir)
+        return "";
+    const parts = [hitDirPlain(r.hitDir)];
+    if (r.hitDepth)
+        parts.push(hitDepthLabel(r.hitDepth).toLowerCase());
+    if (r.hitPower)
+        parts.push(hitPowerLabel(r.hitPower).toLowerCase());
+    return parts.join("; ");
+}
 // Legacy tallies: older observations only. Shown read-only and still counted in the suggested grade.
 const TALLIES = [
     { k: "cc", label: "Clean catch", good: true },
@@ -137,7 +252,7 @@ const TALLIES = [
     { k: "hs", label: "Hesitated / afraid of ball", good: false },
 ];
 const LS_KEY = "d2-scouting-app-v1";
-const PS_FIELDS = ["st", "g", "p", "likes", "qs"];
+const PS_FIELDS = ["st", "g", "p", "likes", "qs", "read"];
 function rowId(name) { return "scout-" + name.replace(/[^a-zA-Z0-9]/g, "-"); }
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
 function today() { const d = new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
@@ -326,6 +441,9 @@ function cleanPS(r) {
     if (Array.isArray(r.qs)) {
         out.qs = r.qs.filter((q) => q && typeof q.text === "string" && typeof q.id === "string").map((q) => ({ id: q.id, text: q.text, done: !!q.done }));
     }
+    const rd = cleanRead(r.read);
+    if (rd)
+        out.read = rd;
     if (r.u && typeof r.u === "object") {
         const u = {};
         for (const f of PS_FIELDS) {
@@ -333,6 +451,8 @@ function cleanPS(r) {
             if (typeof v === "number" && isFinite(v) && v > 0)
                 u[f] = v;
         }
+        if (out.read && out.read.u && !u.read)
+            u.read = out.read.u;
         if (Object.keys(u).length > 0)
             out.u = u;
     }
@@ -522,6 +642,7 @@ function eff(s, ps) {
         likes: x.likes !== undefined ? x.likes : "",
         obs: x.obs !== undefined ? x.obs : [],
         qs: x.qs !== undefined ? x.qs : s.q.map((text, i) => ({ id: "s" + i, text, done: false })),
+        read: x.read ? x.read : null,
     };
 }
 function topKey(c) {
@@ -1061,7 +1182,8 @@ function syncReady() { return !!(syncUrl() && SET.key); }
 
 // ---------- View state ----------
 var UI = { view: "home", tab: "watch", q: "", teamF: "all", sortBy: "team", showAll: false, open: "", newQ: "", delId: "", clearAsk: false,
-  addName: "", addTeam: "", addMsg: "", seq: null, hitSeq: null, msg: "", msgWhere: "", editing: null, setMsg: "", restoreMsg: "", shareMsg: "", syncing: false };
+  addName: "", addTeam: "", addMsg: "", seq: null, hitSeq: null, msg: "", msgWhere: "", editing: null, setMsg: "", restoreMsg: "", shareMsg: "", syncing: false,
+  panel: "overview", logKind: "game", readEdit: null, secClosed: {}, jumpTo: "" };
 var pendingRender = false;
 var msgTimer = null;
 
@@ -1179,7 +1301,7 @@ function homeView() {
   html += '<div class="card"><h2>Add a player</h2><div class="row" style="align-items:flex-end"><div class="f" style="flex:2 1 150px"><label class="fld" for="addName">Name (returning or new player)</label><input type="text" id="addName" data-in="addName" placeholder="First Last" value="' + esc(UI.addName) + '"></div>' +
     '<div class="f"><label class="fld" for="addTeam">Current team</label><select id="addTeam" data-in="addTeam"><option value="">Returning / none</option>' + TEAMS.map(function (t) { return '<option value="' + esc(t) + '"' + (UI.addTeam === t ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div>" + tap("Add player", "addPlayer", { basis: 140 }) + "</div>" + (UI.addMsg ? '<div class="sub" style="margin-top:8px">' + esc(UI.addMsg) + "</div>" : "") + "</div>";
   // Legend
-  html += '<div class="card"><h2>Legend</h2><div class="sub" style="margin-bottom:10px">How plays log: CC, then Gr, LD or PF, then GTh or ETh. E, then what happened, then GRec, BRec or Neither. At any step, tap Done to record the play as-is, for example a clean catch with no throw. Cancel backs out without logging. GSt, SPl and GBR log in one tap. You can mark more than one position played that day. When P is marked for that day, a Pitching card logs walks (BB) and strikeouts (K). GTh is also a one-tap play, and still appears in the CC throw step. Hitting Data logs direction, then depth, then power; Done saves early. Hustle and Running are one choice per observation. Unsaved entries stay with each player until you tap Save observation. Each play keeps the game date it was logged with. Tap Edit on a saved observation to change it; your unsaved draft is kept.</div><div class="legend">' +
+  html += '<div class="card"><h2>Legend</h2><div class="sub" style="margin-bottom:10px">Plays are grouped under Hitting, Fielding, Throwing, Baserunning, Pitching, Makeup and Notes. Buttons show a plain name with the short code underneath. Tap Clean catch (CC) or Error (E) and follow the steps; Done saves early. Good stop, Smart play, Good throw and Good baserunning log in one tap. Hitting: direction, then depth, then power, then result; Done saves early. Use This game for a dated log, or General note (no date) to update your Overall read — that is not a counted at-bat. When she pitched, open Pitching for walks (BB) and strikeouts (K); counts are kept even if P is later unmarked. Arm, speed, hustle and morale can be set on a game or on the Overall read. Unsaved game entries stay until you tap Save observation. Tap Edit on a saved observation to change it.</div><div class="legend">' +
     LEGEND.map(function (x) { return "<div><b>" + esc(x[0]) + '</b> — <span class="sub">' + esc(x[1]) + "</span></div>"; }).join("") + "</div></div>";
   return html;
 }
@@ -1223,17 +1345,159 @@ function listHtml(list, effs) {
   if (all.length > 40 && !UI.open) html += '<div class="row" style="margin-top:12px">' + tap(UI.showAll ? "Show first 40" : "Show all " + all.length, "showAll", { basis: 180 }) + "</div>";
   return html;
 }
-function detailHtml(p, e) {
-  var ed = UI.editing && UI.editing.name === p.n ? UI.editing : null;
-  var draft = ed ? ed.draft : (S.drafts[p.n] || newDraft());
-  var has = draftHasContent(draft);
-  var multi = playDateSet(draft.plays, draft.date).length > 1;
-  var sm = summarize(e.obs);
-  var seq = UI.seq;
-  var n = p.n;
-  var h = '<div style="padding:4px 0 18px">';
-  if (UI.msg && UI.msgWhere === n) h += '<div class="msg">' + esc(UI.msg) + "</div>";
-  if (p.sn) h += '<div class="sub" style="margin-bottom:6px">Earlier note: ' + esc(p.sn) + "</div>";
+function canSeeRead() { return SET.role !== "scout"; }
+function fmtDateNice(d) {
+  if (!d) return "No date";
+  var p = String(d).split("-");
+  if (p.length !== 3) return d;
+  var dt = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  if (isNaN(dt.getTime())) return d;
+  return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+function isSecOpen(id, force) {
+  if (force) return true;
+  if (UI.secClosed && Object.prototype.hasOwnProperty.call(UI.secClosed, id)) return !UI.secClosed[id];
+  return id !== "pitching";
+}
+function sectionHtml(id, title, inner, force, closedHint) {
+  var open = isSecOpen(id, force);
+  var chev = open ? "▴" : (closedHint || "▾");
+  var h = '<div class="section" data-sec="' + esc(id) + '">';
+  h += '<button type="button" class="sec-h" data-act="toggleSec" data-v="' + esc(id) + '"><h2>' + esc(title) + '</h2><span class="chev">' + esc(chev) + "</span></button>";
+  if (open) h += '<div class="sec-body">' + inner + "</div>";
+  return h + "</div>";
+}
+function jumpChips(n, cur) {
+  var h = '<div class="row jump" style="margin-bottom:12px">';
+  if (canSeeRead()) h += '<button type="button" class="chip' + (cur === "overview" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="overview">Overall read</button>';
+  h += '<button type="button" class="chip' + (cur === "log" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="log">Log a game</button>';
+  h += '<button type="button" class="chip' + (cur === "history" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="history">History</button>';
+  return h + "</div>";
+}
+function currentRead(e) { return (e && e.read) || null; }
+function readEditOf(e) {
+  if (UI.readEdit) return UI.readEdit;
+  var r = currentRead(e);
+  return r ? Object.assign({}, r) : emptyRead();
+}
+function overallReadCard(n, e) {
+  var r = currentRead(e);
+  var has = readHasContent(r);
+  var h = '<div class="card" id="overall-read"><h2>Overall read</h2>';
+  h += '<div class="sub" style="margin-bottom:10px">Your standing judgment — no date needed. Dated game logs still add to the counts below.</div>';
+  h += '<div class="readrow"><b>Hitting tendency</b><span class="v">' + esc(has && r.hitDir ? readTendencyText(r) : "—") + "</span></div>";
+  if (r && r.hitDir) h += '<div class="ter">Set from your read, not from a counted at-bat.</div>';
+  if (r && r.hitNote) h += '<div class="note">' + esc(r.hitNote) + "</div>";
+  h += '<div class="readrow"><b>Fielding</b><span class="v">' + esc((r && r.fieldNote) ? r.fieldNote : "—") + "</span></div>";
+  h += '<div class="readrow"><b>Arm</b><span class="v">' + esc((r && r.arm) ? armLabel(r.arm) : "—") + "</span></div>";
+  h += '<div class="readrow"><b>Speed</b><span class="v">' + esc((r && r.run) ? runLabel(r.run) : "—") + "</span></div>";
+  h += '<div class="readrow"><b>Makeup</b><span class="v">' + esc((r && r.morale) ? "Morale Asset" : "—") + "</span></div>";
+  h += '<div class="readrow"><b>Pitching</b><span class="v">' + esc((r && r.pitchNote) ? r.pitchNote : "—") + "</span></div>";
+  h += '<div class="row" style="margin-top:12px">' + tap("Edit overall read", "editRead", { n: n, basis: 200 }) + "</div>";
+  return h + "</div>";
+}
+function summaryCard(n, e, sm) {
+  var h = '<div class="card" id="summary"><h2>Summary</h2>';
+  var games = e.obs.length;
+  var allHits = [];
+  e.obs.forEach(function (o) { o.plays.forEach(function (pl) { allHits.push(pl); }); });
+  var parts = [];
+  if (games) parts.push(games + " game" + (games === 1 ? "" : "s"));
+  if (canSeeRead() && readHasContent(e.read)) parts.push("your overall read");
+  h += '<div class="sub" style="margin-bottom:8px">' + esc(parts.length ? "From " + parts.join(" and ") + "." : "No games logged yet.") + "</div>";
+  if (sm.played) h += '<div class="sub" style="margin-bottom:8px">' + esc("Played " + sm.played) + "</div>";
+  if (Object.keys(sm.scouts).some(function (k) { return k !== "Julia"; })) h += '<div class="sub">By scout: ' + esc(Object.keys(sm.scouts).map(function (k) { return k + " " + sm.scouts[k]; }).join(", ")) + "</div>";
+  h += sprayChartHtml(allHits);
+  if (canSeeRead() && e.read && e.read.hitDir) {
+    h += '<div class="note">Your overall read also says ' + esc(readTendencyText(e.read)) + ". The chart is from dated at-bats only.</div>";
+  } else if (canSeeRead() && cv(sm.c, "H") > 0) {
+    h += '<div class="ter" style="margin-top:8px">The chart is from dated at-bats only. Set an overall read if you already have a tendency in mind.</div>';
+  }
+  if (playsText(sm.c) || sm.n) {
+    h += '<div class="readrow"><b>Fielding</b><span class="v">' + esc(sm.n ? ("Good plays " + fmt1(sm.good) + " of " + sm.n + (sm.n > 0 ? " (" + Math.round((sm.good / sm.n) * 100) + "%)" : "")) : "—") + "</span></div>";
+    var ft = fieldingLine(sm.c); if (ft) h += '<div class="ter">' + esc(ft) + "</div>";
+  }
+  if (legacyText(sm.tot)) h += '<div class="sub">' + esc(legacyText(sm.tot)) + "</div>";
+  var arm = (canSeeRead() && e.read && e.read.arm) ? armLabel(e.read.arm) : (sm.arm ? armLabel(sm.arm) : "");
+  var speed = (canSeeRead() && e.read && e.read.run) ? runLabel(e.read.run) : (sm.run ? runLabel(sm.run) : "");
+  h += '<div class="readrow"><b>Arm</b><span class="v">' + esc(arm || "—") + "</span></div>";
+  if (canSeeRead() && e.read && e.read.arm && sm.arm && armLabel(sm.arm) !== armLabel(e.read.arm)) h += '<div class="ter">From games: ' + esc(armLabel(sm.arm)) + "</div>";
+  h += '<div class="readrow"><b>Speed</b><span class="v">' + esc(speed || "—") + "</span></div>";
+  if (canSeeRead() && e.read && e.read.run && sm.run && runLabel(sm.run) !== runLabel(e.read.run)) h += '<div class="ter">From games: ' + esc(runLabel(sm.run)) + "</div>";
+  var mk = [];
+  if (canSeeRead() && e.read && e.read.morale) mk.push("Morale Asset");
+  if (sm.morale) mk.push("Morale Asset · " + sm.morale + " of " + e.obs.length + " game" + (e.obs.length === 1 ? "" : "s"));
+  if (sm.hustle) mk.push("hustle " + hustleLabel(sm.hustle));
+  h += '<div class="readrow"><b>Makeup</b><span class="v">' + esc(mk.length ? mk.join(" · ") : "—") + "</span></div>";
+  return h + "</div>";
+}
+function fieldingLine(c) {
+  var parts = [];
+  if (cv(c, "CC") > 0) parts.push("Clean catch " + cv(c, "CC"));
+  if (cv(c, "E") > 0) parts.push("Error " + cv(c, "E"));
+  if (cv(c, "GSt") > 0) parts.push("Good stop " + cv(c, "GSt"));
+  if (cv(c, "SPl") > 0) parts.push("Smart play " + cv(c, "SPl"));
+  return parts.join(" · ");
+}
+function throwingLine(c, arm) {
+  var gth = cv(c, "GTh") + cv(c, "CC.GTh");
+  var parts = [];
+  if (gth > 0) parts.push("Good throw " + gth);
+  if (cv(c, "CC.ETh") > 0) parts.push("Error throw " + cv(c, "CC.ETh"));
+  if (arm) parts.push("Arm " + armLabel(arm));
+  return parts.join(" · ");
+}
+function runningLine(c, run) {
+  var parts = [];
+  if (cv(c, "GBR") > 0) parts.push("Good baserunning " + cv(c, "GBR"));
+  if (run) parts.push(runLabel(run));
+  return parts.join(" · ");
+}
+function pitchingLine(c) {
+  var parts = [];
+  if (cv(c, "BB") > 0) parts.push("Walk " + cv(c, "BB"));
+  if (cv(c, "K") > 0) parts.push("Strikeout " + cv(c, "K"));
+  return parts.join(" · ");
+}
+function hittingHistoryLine(plays) {
+  var hits = plays.filter(function (p) { return p.type === "H"; });
+  if (!hits.length) return "";
+  var dirs = ["HL", "HC", "HR", "HA", "HNS"];
+  var parts = [];
+  dirs.forEach(function (k) {
+    var n = 0; hits.forEach(function (p) { if (p.dir === k) n += 1; });
+    if (n) parts.push(hitDirPlain(k).replace(" field", "") + " " + n);
+  });
+  return parts.join(", ");
+}
+function historyCard(n, e, ed) {
+  var h = '<div class="card" id="history"><h2>History</h2>';
+  if (!e.obs.length) h += '<div class="sub">No games logged yet.</div>';
+  else e.obs.slice().reverse().forEach(function (o) {
+    var c = tallyPlays(o.plays);
+    h += '<div class="obs">';
+    h += '<div class="h" style="margin:0">' + esc(fmtDateNice(o.date) + (o.opp ? " vs " + o.opp : "") + (o.pos.length ? " · " + o.pos.join(", ") : "") + (!isJulia(o.scout) ? " · by " + o.scout : "")) + "</div>";
+    var hit = hittingHistoryLine(o.plays); if (hit) h += '<div class="sub">Hitting: ' + esc(hit) + "</div>";
+    var fld = fieldingLine(c); if (fld) h += '<div class="sub">Fielding: ' + esc(fld) + "</div>";
+    var thr = throwingLine(c, o.arm); if (thr) h += '<div class="sub">Throwing: ' + esc(thr) + "</div>";
+    var rn = runningLine(c, o.run); if (rn) h += '<div class="sub">Baserunning: ' + esc(rn) + "</div>";
+    var pit = pitchingLine(c); if (pit) h += '<div class="sub">Pitching: ' + esc(pit) + "</div>";
+    var mk = [];
+    if (o.morale) mk.push("Morale Asset");
+    if (o.hustle) mk.push(hustleLabel(o.hustle) + " hustle");
+    if (mk.length) h += '<div class="sub">Makeup: ' + esc(mk.join(" · ")) + "</div>";
+    if (o.note) h += '<div class="ter" style="margin-top:4px">Notes: ' + esc(o.note) + "</div>";
+    if (o.plays.length) groupPlaysByDate(o.plays, o.date).forEach(function (g) { h += '<div class="ter" style="margin-top:2px;overflow-wrap:anywhere">' + esc((g.date !== "No date" && g.date !== o.date ? g.date + ": " : "") + g.plays.map(playLabel).join("  |  ")) + "</div>"; });
+    h += sprayChartHtml(o.plays, true);
+    if (legacyText(o.t)) h += '<div class="ter">' + esc(legacyText(o.t)) + "</div>";
+    var editingIt = ed && ed.id === o.id;
+    h += '<div class="row" style="margin-top:6px">' + tap(editingIt ? "Editing" : "Edit", "edit", { n: n, v: o.id, small: true, on: editingIt, basis: 100 }) + tap(UI.delId === o.id ? "Tap again to delete" : "Delete", "del", { n: n, v: o.id, small: true, basis: 160 }) + "</div>";
+    h += "</div>";
+  });
+  return h + "</div>";
+}
+function profileCard(n, e, sm) {
+  var h = '<div class="card" id="profile"><h2>Profile</h2>';
   h += '<div class="h">Status</div><div class="row">' + ["need_scout", "rated", "not_in_plan", "unrated"].map(function (s) { return tap(STATUS_LABEL[s], "status", { n: n, v: s, on: e.st === s }); }).join("") + "</div>";
   h += '<div class="h">My grade</div><div class="row">' + ["A", "B", "C"].map(function (g) { return tap(g, "grade", { n: n, v: g, on: e.g === g, basis: 90 }); }).join("") + "</div>";
   h += '<div class="sub" style="margin-top:6px">' + esc((e.g ? "Your grade: " + e.g + ". Tap it again to clear." : "No grade yet.") + (sm.suggested ? " Suggested from plays: " + sm.suggested + " (" + sm.why + ")" : " Suggested from plays: " + sm.why)) + "</div>";
@@ -1250,94 +1514,145 @@ function detailHtml(p, e) {
     h += '<div class="row" style="align-items:center;padding:6px 0;opacity:.65"><div style="flex:1 1 140px;min-width:0;font-size:15px;text-decoration:line-through;overflow-wrap:anywhere" class="sub">' + esc(x.text) + "</div>" + tap("Reopen", "qOpen", { n: n, v: x.id, small: true, basis: 110 }) + "</div>";
   });
   h += '<div class="row" style="align-items:flex-end;margin-top:6px"><div class="f" style="flex:2 1 140px"><label class="fld">Add a question to ask or check</label><input type="text" data-in="newq" data-n="' + esc(n) + '" placeholder="e.g. Does she like to catch?" value="' + esc(UI.newQ) + '"></div>' + tap("Pin question", "qAdd", { n: n, small: true, basis: 120, disabled: !UI.newQ.trim() }) + "</div>";
-  // Log form (or the observation editor)
-  h += '<div class="h" id="' + rowId(n) + '-log">' + esc(ed ? "Editing observation from " + (ed.from || "no date") : "Log what I saw") + "</div>";
-  if (ed) h += '<div class="sub" style="margin:0 0 8px">Your unsaved draft is kept and will come back when you save or cancel.</div>';
-  h += '<div class="row" style="align-items:flex-end"><div class="f"><div class="sub" style="margin-bottom:4px">Game date (new plays use this date; earlier plays keep the date they were logged)</div><input type="date" data-in="date" data-n="' + esc(n) + '" value="' + esc(draft.date) + '"></div>' +
+  return h + "</div>";
+}
+function dirButtons(n, act) {
+  return '<div class="row">' + [["Hits left", "HL"], ["Hits center", "HC"], ["Hits right", "HR"], ["All fields", "HA"]].map(function (x) {
+    return tap(x[0], act, { n: n, v: x[1], sub: x[1], basis: 88 });
+  }).join("") + tap("Not Sure", act, { n: n, v: "HNS", sub: "direction not known yet", basis: 200 }) + "</div>";
+}
+function logFormHtml(n, p, e, draft, has, multi, ed) {
+  var seq = UI.seq;
+  var hitSeq = UI.hitSeq;
+  var general = UI.logKind === "read" && canSeeRead() && !ed;
+  var h = '<div class="card" id="log-form">';
+  if (ed) h += "<h2>Editing observation from " + esc(ed.from || "no date") + "</h2>" + '<div class="sub" style="margin:0 0 8px">Your unsaved draft is kept and will come back when you save or cancel.</div>';
+  else if (general) h += "<h2>General note</h2>" + '<div class="sub" style="margin-bottom:8px">No date needed. This updates your overall read. It is not counted as a game at-bat.</div>';
+  else h += "<h2>Log what I saw</h2>" + '<div class="sub" style="margin-bottom:8px">This game needs a date. Or switch to a general note if you just want to update your overall read.</div>';
+  if (canSeeRead() && !ed) {
+    h += '<div class="row seg" style="margin-bottom:12px">' + tap("This game", "logKind", { n: n, v: "game", on: !general, basis: 140 }) + tap("General note (no date)", "logKind", { n: n, v: "read", on: general, basis: 180 }) + "</div>";
+  }
+  if (general) return h + readFormHtml(n, e) + "</div>";
+  h += '<div class="row" style="align-items:flex-end;margin-bottom:10px"><div class="f"><label class="fld">Game date</label><input type="date" data-in="date" data-n="' + esc(n) + '" value="' + esc(draft.date) + '"></div>' +
     '<div class="f"><label class="fld">Opponent (optional)</label><select data-in="opp" data-n="' + esc(n) + '"><option value="">Not set</option>' + TEAMS.map(function (t) { return '<option value="' + esc(t) + '"' + (draft.opp === t ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div></div>";
-  h += '<div class="sub" style="margin:12px 0 6px">Positions she played that day (tap all that apply)</div><div class="row">' + POS.map(function (x) { return tap(x, "dpos", { n: n, v: x, small: true, on: draft.pos.indexOf(x) >= 0, basis: 64 }); }).join("") + "</div>";
-  var nBB = 0, nK = 0;
-  (draft.plays || []).forEach(function (pl) { if (pl.type === "BB") nBB += 1; if (pl.type === "K") nK += 1; });
-  // Pitching card keys off this observation's positions for that day, not her usual/roster positions.
-  if (draft.pos.indexOf("P") >= 0 || nBB || nK) {
-    h += '<div class="card" style="margin:12px 0 0">';
-    h += "<h2>Pitching</h2>";
-    if (draft.pos.indexOf("P") < 0) h += '<div class="sub" style="margin-bottom:8px">P is not marked for this day. These walk and strikeout counts are kept.</div>';
-    else h += '<div class="sub" style="margin-bottom:8px">Walks and strikeouts of batters she faced.</div>';
-    [["BB", "Walk", nBB], ["K", "Strikeout", nK]].forEach(function (row) {
-      h += '<div class="pitchrow">' +
-        '<button type="button" class="tap pri add" data-act="pitchAdd" data-n="' + esc(n) + '" data-v="' + row[0] + '">+' + row[0] + '<span class="big">' + esc(row[1] + "s · " + row[2]) + "</span></button>" +
-        '<button type="button" class="tap undo" data-act="pitchUndo" data-n="' + esc(n) + '" data-v="' + row[0] + '"' + (row[2] ? "" : " disabled") + ' aria-label="Undo ' + esc(row[1]) + '">−</button></div>';
-    });
-    h += "</div>";
-  }
-  h += '<div class="sub" style="margin:12px 0 6px">Plays (tap CC or E and follow the steps; tap Done to stop early; GSt, SPl, GBR and GTh log in one tap)</div>';
-  if (!seq) {
-    h += '<div class="row">' + tap("CC", "seq", { n: n, v: "CC", basis: 90 }) + tap("E", "seq", { n: n, v: "E", basis: 90 }) + SINGLES.map(function (k) { return tap(k, "single", { n: n, v: k, basis: 90 }); }).join("") + "</div>";
-  } else {
-    var opts = seq.kind === "CC" ? (seq.a === "" ? CC_HIT : CC_TH) : (seq.a === "" ? E_WHAT : E_REC);
-    var prompt = seq.kind === "CC" ? (seq.a === "" ? "CC: how was it hit? Or tap Done to stop here." : "CC · " + seq.a + ": throw? Or tap Done if there was no throw.") : (seq.a === "" ? "E: what kind? Or tap Done to stop here." : "E · " + seq.a + ": recovery? Or tap Done to skip.");
-    h += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(prompt) + '</div><div class="row">' + opts.map(function (o) { return tap(recLabel(o), "step", { n: n, v: o, basis: 100 }); }).join("") + "</div>" +
-      '<div class="row" style="margin-top:8px">' + (seq.a !== "" ? tap("Back", "seqBack", { small: true, basis: 80 }) : "") + tap("Done", "seqDone", { n: n, small: true, primary: true, basis: 80 }) + tap("Cancel", "seqCancel", { small: true, basis: 80 }) + "</div></div>";
-  }
+  h += '<div class="h">Positions that day</div><div class="row">' + POS.map(function (x) { return tap(x, "dpos", { n: n, v: x, small: true, on: draft.pos.indexOf(x) >= 0, basis: 64 }); }).join("") + "</div>";
+  h += "</div>";
   if (draft.plays.length) {
-    h += '<div style="margin-top:12px"><div class="sub" style="margin-bottom:4px">This observation: ' + draft.plays.length + " play" + (draft.plays.length > 1 ? "s" : "") + (multi ? " · more than one game date" : "") + "</div>";
+    h += '<div class="card"><div class="sub" style="margin-bottom:4px">This observation: ' + draft.plays.length + " play" + (draft.plays.length > 1 ? "s" : "") + (multi ? " · more than one game date" : "") + "</div>";
     draft.plays.forEach(function (pl, i) {
       h += '<div class="play"><div class="t">' + esc((i + 1) + ". " + playLabel(pl) + (multi && playDateOf(pl, draft.date) ? " · " + playDateOf(pl, draft.date) : "")) + '</div><div class="x">' + tap("×", "rmPlay", { n: n, v: i, small: true, basis: 56 }) + "</div></div>";
     });
     h += '<div class="row" style="margin-top:8px">' + tap("Undo last play", "undo", { n: n, small: true, basis: 160 }) + "</div></div>";
   }
-  var hitSeq = UI.hitSeq;
-  h += '<div class="card" style="margin:12px 0 0"><h2>Hitting Data</h2>';
-  h += '<div class="sub" style="margin-bottom:8px">Log every at-bat when she makes contact, including outs. Direction, then how deep, then how hard, then the result. Tap Done to save what you have so far.</div>';
+  var hitInner = "";
+  hitInner += '<div class="hint">Log every at-bat with contact, including outs. Direction, then depth, then power, then result. Done saves early.</div>';
   if (!hitSeq) {
-    h += '<div class="sub" style="margin-bottom:6px">Direction</div><div class="row">' + H_DIR.filter(function (k) { return k !== "HNS"; }).map(function (k) { return tap(k, "hitStart", { n: n, v: k, basis: 72 }); }).join("") + "</div>";
-    h += '<div class="row" style="margin-top:8px">' + tap("Not Sure", "hitStart", { n: n, v: "HNS", basis: 200 }) + "</div>";
+    hitInner += '<div class="sub" style="margin-bottom:6px">Direction</div>' + dirButtons(n, "hitStart");
   } else if (!hitSeq.depth) {
-    h += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitDirLabel(hitSeq.dir) + ": how deep? Or tap Done to stop here.") + '</div><div class="row">' + H_DEPTH.map(function (k) { return tap(k, "hitStep", { n: n, v: k, basis: 90 }); }).join("") + "</div>" +
+    hitInner += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitDirLabel(hitSeq.dir) + ": how deep? Or tap Done to stop here.") + '</div><div class="row">' + H_DEPTH.map(function (k) { return tap(hitDepthLabel(k), "hitStep", { n: n, v: k, sub: k, basis: 90 }); }).join("") + "</div>" +
       '<div class="row" style="margin-top:8px">' + tap("Back", "hitBack", { small: true, basis: 80 }) + tap("Done", "hitDone", { n: n, small: true, primary: true, basis: 80 }) + tap("Cancel", "hitCancel", { small: true, basis: 80 }) + "</div></div>";
   } else if (!hitSeq.power) {
-    h += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitDirLabel(hitSeq.dir) + " · " + hitSeq.depth + ": how hard? Or tap Done to stop here.") + '</div><div class="row">' + H_POWER.map(function (k) { return tap(k, "hitStep", { n: n, v: k, basis: 90 }); }).join("") + "</div>" +
+    hitInner += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitDirLabel(hitSeq.dir) + " · " + hitSeq.depth + ": how hard? Or tap Done to stop here.") + '</div><div class="row">' + H_POWER.map(function (k) { return tap(hitPowerLabel(k), "hitStep", { n: n, v: k, sub: k, basis: 90 }); }).join("") + "</div>" +
       '<div class="row" style="margin-top:8px">' + tap("Back", "hitBack", { small: true, basis: 80 }) + tap("Done", "hitDone", { n: n, small: true, primary: true, basis: 80 }) + tap("Cancel", "hitCancel", { small: true, basis: 80 }) + "</div></div>";
   } else {
-    h += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitDirLabel(hitSeq.dir) + " · " + hitSeq.depth + " · " + hitSeq.power + ": result? Or tap Done to stop here.") + '</div><div class="row">' + [["Hit", "Hit"], ["Out", "Out"], ["Error/FC", "EFC"]].map(function (x) { return tap(x[0], "hitResult", { n: n, v: x[1], basis: 100 }); }).join("") + "</div>" +
+    hitInner += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitDirLabel(hitSeq.dir) + " · " + hitSeq.depth + " · " + hitSeq.power + ": result? Or tap Done to stop here.") + '</div><div class="row">' + [["Hit", "Hit"], ["Out", "Out"], ["Error/FC", "EFC"]].map(function (x) { return tap(x[0], "hitResult", { n: n, v: x[1], basis: 100 }); }).join("") + "</div>" +
       '<div class="row" style="margin-top:8px">' + tap("Back", "hitBack", { small: true, basis: 80 }) + tap("Done", "hitDone", { n: n, small: true, primary: true, basis: 80 }) + tap("Cancel", "hitCancel", { small: true, basis: 80 }) + "</div></div>";
   }
-  h += "</div>";
-  h += '<div class="sub" style="margin:12px 0 6px">Arm</div><div class="row">' + [["strong", "Strong"], ["average", "Average"], ["weak", "Weak"]].map(function (x) { return tap(x[1], "arm", { n: n, v: x[0], on: draft.arm === x[0], basis: 100 }); }).join("") + "</div>";
-  h += '<div class="sub" style="margin:12px 0 6px">Hustle</div><div class="row">' + HUSTLE.map(function (x) { return tap(x, "hustle", { n: n, v: x, on: draft.hustle === x, basis: 100 }); }).join("") + "</div>";
-  h += '<div class="sub" style="margin:12px 0 6px">Running</div><div class="row">' + RUN.map(function (x) { return tap(x, "run", { n: n, v: x, on: draft.run === x, basis: 100 }); }).join("") + "</div>";
-  h += '<div class="row" style="margin-top:12px">' + tap("Morale Asset - Yes", "morale", { n: n, on: !!draft.morale, basis: 240 }) + "</div>";
-  h += '<div style="margin-top:12px"><label class="fld">Other Observations</label><input type="text" data-in="note" data-n="' + esc(n) + '" placeholder="anything else you saw" value="' + esc(draft.note) + '"></div>';
+  h += sectionHtml("hitting", "Hitting", hitInner, !!hitSeq);
+  var fieldInner = "";
+  fieldInner += '<div class="hint">Tap Clean catch or Error and follow the steps. Done saves early.</div>';
+  if (!seq) {
+    fieldInner += '<div class="row">' + tap("Clean catch", "seq", { n: n, v: "CC", sub: "CC", basis: 100 }) + tap("Error", "seq", { n: n, v: "E", sub: "E", basis: 90 }) + tap("Good stop", "single", { n: n, v: "GSt", sub: "GSt", basis: 100 }) + tap("Smart play", "single", { n: n, v: "SPl", sub: "SPl", basis: 100 }) + "</div>";
+  } else {
+    var opts = seq.kind === "CC" ? (seq.a === "" ? CC_HIT : CC_TH) : (seq.a === "" ? E_WHAT : E_REC);
+    var prompt = seq.kind === "CC" ? (seq.a === "" ? "Clean catch: how was it hit? Or tap Done to stop here." : "CC · " + seq.a + ": throw? Or tap Done if there was no throw.") : (seq.a === "" ? "Error: what kind? Or tap Done to stop here." : "E · " + seq.a + ": recovery? Or tap Done to skip.");
+    fieldInner += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(prompt) + '</div><div class="row">' + opts.map(function (o) { return tap(recLabel(o), "step", { n: n, v: o, basis: 100 }); }).join("") + "</div>" +
+      '<div class="row" style="margin-top:8px">' + (seq.a !== "" ? tap("Back", "seqBack", { small: true, basis: 80 }) : "") + tap("Done", "seqDone", { n: n, small: true, primary: true, basis: 80 }) + tap("Cancel", "seqCancel", { small: true, basis: 80 }) + "</div></div>";
+  }
+  h += sectionHtml("fielding", "Fielding", fieldInner, !!seq);
+  var throwInner = '<div class="row" style="margin-bottom:10px">' + tap("Good throw", "single", { n: n, v: "GTh", sub: "GTh", basis: 160 }) + "</div>";
+  throwInner += '<div class="sub" style="margin-bottom:6px">Arm</div><div class="row">' + [["strong", "Strong"], ["average", "Average"], ["weak", "Weak"]].map(function (x) { return tap(x[1], "arm", { n: n, v: x[0], on: draft.arm === x[0], basis: 100 }); }).join("") + "</div>";
+  h += sectionHtml("throwing", "Throwing", throwInner, false);
+  var runInner = '<div class="row" style="margin-bottom:10px">' + tap("Good baserunning", "single", { n: n, v: "GBR", sub: "GBR", basis: 200 }) + "</div>";
+  runInner += '<div class="sub" style="margin-bottom:6px">Speed</div><div class="row">' + [["FastR", "Fast"], ["AvgR", "Average"], ["SlowR", "Slow"]].map(function (x) { return tap(x[1], "run", { n: n, v: x[0], on: draft.run === x[0], basis: 100 }); }).join("") + "</div>";
+  h += sectionHtml("running", "Baserunning", runInner, false);
+  var nBB = 0, nK = 0;
+  (draft.plays || []).forEach(function (pl) { if (pl.type === "BB") nBB += 1; if (pl.type === "K") nK += 1; });
+  var pitched = draft.pos.indexOf("P") >= 0;
+  var pitchForce = pitched || nBB > 0 || nK > 0;
+  var pitchInner = "";
+  if (!pitched && (nBB || nK)) pitchInner += '<div class="hint">P is not marked for this day. These walk and strikeout counts are kept.</div>';
+  else pitchInner += '<div class="hint">Walks and strikeouts of batters she faced. Mark P in positions that day, or open this section.</div>';
+  [["BB", "Walk", nBB], ["K", "Strikeout", nK]].forEach(function (row) {
+    pitchInner += '<div class="pitchrow">' +
+      '<button type="button" class="tap pri add" data-act="pitchAdd" data-n="' + esc(n) + '" data-v="' + row[0] + '">+' + row[0] + '<span class="big">' + esc(row[1] + "s · " + row[2]) + "</span></button>" +
+      '<button type="button" class="tap undo" data-act="pitchUndo" data-n="' + esc(n) + '" data-v="' + row[0] + '"' + (row[2] ? "" : " disabled") + ' aria-label="Undo ' + esc(row[1]) + '">−</button></div>';
+  });
+  h += sectionHtml("pitching", "Pitching", pitchInner, pitchForce, pitched || nBB || nK ? "▾" : "Show if she pitched ▾");
+  var mkInner = '<div class="row" style="margin-bottom:10px">' + tap("Morale Asset — Yes", "morale", { n: n, on: !!draft.morale, basis: 240 }) + "</div>";
+  mkInner += '<div class="sub" style="margin-bottom:6px">Hustle</div><div class="row">' + [["LH", "Low"], ["MH", "Medium"], ["HH", "High"]].map(function (x) { return tap(x[1], "hustle", { n: n, v: x[0], on: draft.hustle === x[0], basis: 100 }); }).join("") + "</div>";
+  h += sectionHtml("makeup", "Makeup", mkInner, false);
+  var noteInner = '<input type="text" data-in="note" data-n="' + esc(n) + '" placeholder="anything else you saw this game" value="' + esc(draft.note) + '">';
+  h += sectionHtml("notes", "Notes", noteInner, false);
   h += '<div class="row" style="margin-top:12px">' + (ed
     ? tap("Save changes", "saveEdit", { n: n, primary: true, basis: 220 }) + tap("Cancel", "cancelEdit", { basis: 120 })
     : tap("Save observation", "saveObs", { n: n, primary: true, basis: 220, disabled: !has }) + tap(UI.clearAsk ? "Tap again to clear" : "Clear form", "clearDraft", { n: n, basis: 160, disabled: !has })) + "</div>";
-  // Running summary and history
-  h += '<div class="h">Running summary</div>';
-  if (!e.obs.length) h += '<div class="sub">No observations logged yet.</div>';
+  return h;
+}
+function readFormHtml(n, e) {
+  var r = readEditOf(e);
+  var h = "";
+  h += sectionHtml("hitting", "Hitting tendency",
+    '<div class="hint">Where does she tend to hit it? Tap one. You can change this later as you see more.</div>' +
+    '<div class="row">' + [["HL", "Left field"], ["HC", "Center field"], ["HR", "Right field"], ["HA", "All fields"], ["HNS", "Not Sure"]].map(function (x) {
+      return tap(x[1], "readDir", { n: n, v: x[0], on: r.hitDir === x[0], basis: x[0] === "HNS" ? 200 : 100 });
+    }).join("") + "</div>" +
+    '<div class="sub" style="margin:10px 0 6px">Depth lean (optional)</div><div class="row">' + H_DEPTH.map(function (k) { return tap(hitDepthLabel(k), "readDepth", { n: n, v: k, on: r.hitDepth === k, basis: 100 }); }).join("") + "</div>" +
+    '<div class="sub" style="margin:10px 0 6px">Power lean (optional)</div><div class="row">' + H_POWER.map(function (k) { return tap(hitPowerLabel(k), "readPower", { n: n, v: k, on: r.hitPower === k, basis: 100 }); }).join("") + "</div>" +
+    '<div style="margin-top:10px"><label class="fld">Short note (optional)</label><input type="text" data-in="readHitNote" data-n="' + esc(n) + '" placeholder="e.g. Pretty sure she goes left on hard contact." value="' + esc(r.hitNote || "") + '"></div>',
+    true);
+  h += sectionHtml("fielding", "Fielding",
+    '<label class="fld">Overall fielding note (optional)</label><input type="text" data-in="readFieldNote" data-n="' + esc(n) + '" placeholder="e.g. sure hands, good reads at short fielder" value="' + esc(r.fieldNote || "") + '">',
+    false);
+  h += sectionHtml("throwing", "Throwing",
+    '<div class="sub" style="margin-bottom:6px">Arm</div><div class="row">' + [["strong", "Strong"], ["average", "Average"], ["weak", "Weak"]].map(function (x) { return tap(x[1], "readArm", { n: n, v: x[0], on: r.arm === x[0], basis: 100 }); }).join("") + "</div>",
+    false);
+  h += sectionHtml("running", "Baserunning",
+    '<div class="sub" style="margin-bottom:6px">Speed</div><div class="row">' + [["FastR", "Fast"], ["AvgR", "Average"], ["SlowR", "Slow"]].map(function (x) { return tap(x[1], "readRun", { n: n, v: x[0], on: r.run === x[0], basis: 100 }); }).join("") + "</div>",
+    false);
+  h += sectionHtml("pitching", "Pitching",
+    '<label class="fld">Pitching note (optional)</label><input type="text" data-in="readPitchNote" data-n="' + esc(n) + '" placeholder="anything about her pitching" value="' + esc(r.pitchNote || "") + '">',
+    !!(r.pitchNote), "Show if needed ▾");
+  h += sectionHtml("makeup", "Makeup",
+    '<div class="row">' + tap("Morale Asset — Yes", "readMorale", { n: n, on: !!r.morale, basis: 240 }) + "</div>",
+    false);
+  h += '<div class="row" style="margin-top:12px">' + tap("Save to overall read", "saveRead", { n: n, primary: true, basis: 220 }) + tap("Cancel", "cancelRead", { basis: 120 }) + "</div>";
+  h += '<div class="ter" style="margin-top:10px">Existing game logs and at-bat counts stay as they are. Your read will show above the spray chart on her page.</div>';
+  return h;
+}
+function detailHtml(p, e) {
+  var ed = UI.editing && UI.editing.name === p.n ? UI.editing : null;
+  var draft = ed ? ed.draft : (S.drafts[p.n] || newDraft());
+  var has = draftHasContent(draft);
+  var multi = playDateSet(draft.plays, draft.date).length > 1;
+  var sm = summarize(e.obs);
+  var n = p.n;
+  var panel = UI.panel || "overview";
+  if (ed) panel = "log";
+  var h = '<div style="padding:4px 0 18px">';
+  if (UI.msg && UI.msgWhere === n) h += '<div class="msg">' + esc(UI.msg) + "</div>";
+  if (p.sn) h += '<div class="sub" style="margin-bottom:6px">Earlier note: ' + esc(p.sn) + "</div>";
+  h += '<div class="pname">' + esc(p.n) + "</div>";
+  h += '<div class="meta">' + esc(p.t + " · " + (e.p.length ? e.p.join(", ") : "no positions yet") + (e.g ? " · Grade " + e.g : "") + " · " + STATUS_LABEL[e.st]) + "</div>";
+  if (draftHasContent(S.drafts[p.n]) && !ed) h += '<div class="badge" style="margin-bottom:8px">Unsaved draft — open Log a game to finish it</div>';
+  var chipCur = panel === "log" ? "log" : (UI.jumpTo === "history" ? "history" : "overview");
+  h += jumpChips(n, chipCur);
+  if (panel === "log") h += logFormHtml(n, p, e, draft, has, multi, ed);
   else {
-    h += '<div style="font-size:15px;line-height:1.5"><div>' + esc(e.obs.length + " observation" + (e.obs.length > 1 ? "s" : "") + (sm.played ? " · played " + sm.played : "")) + "</div>";
-    if (Object.keys(sm.scouts).some(function (k) { return k !== "Julia"; })) h += '<div class="sub">By scout: ' + esc(Object.keys(sm.scouts).map(function (k) { return k + " " + sm.scouts[k]; }).join(", ")) + "</div>";
-    if (playsText(sm.c)) h += "<div>" + esc(playsText(sm.c)) + "</div>";
-    if (hitsText(sm.c)) h += "<div>" + esc(hitsText(sm.c)) + "</div>";
-    var allHits = [];
-    e.obs.forEach(function (o) { o.plays.forEach(function (pl) { allHits.push(pl); }); });
-    h += sprayChartHtml(allHits);
-    if (legacyText(sm.tot)) h += '<div class="sub">' + esc(legacyText(sm.tot)) + "</div>";
-    h += "<div>" + esc("Good plays " + fmt1(sm.good) + " of " + sm.n + (sm.n > 0 ? " (" + Math.round((sm.good / sm.n) * 100) + "%)" : "") + (sm.arm ? " · arm " + sm.arm : "") + (sm.hustle ? " · hustle " + sm.hustle : "") + (sm.run ? " · running " + sm.run : "")) + "</div>";
-    if (sm.morale) h += "<div>" + esc("Morale Asset · " + sm.morale + " of " + e.obs.length + " observation" + (e.obs.length === 1 ? "" : "s")) + "</div>";
-    h += "</div>";
-    h += '<div style="margin-top:10px">';
-    e.obs.slice().reverse().forEach(function (o) {
-      h += '<div class="obs"><div style="font-size:15px;font-weight:700">' + esc((o.date || "No date") + (o.opp ? " vs " + o.opp : "") + (o.pos.length ? " · played " + o.pos.join(", ") : "") + (!isJulia(o.scout) ? " · by " + o.scout : "")) + "</div>" +
-        '<div class="sub">' + esc(([playsText(tallyPlays(o.plays)), hitsText(tallyPlays(o.plays)), legacyText(o.t)].filter(function (s) { return s.length > 0; }).join(" · ") || "No plays") + (o.arm ? " · arm " + o.arm : "") + (o.hustle ? " · hustle " + o.hustle : "") + (o.run ? " · running " + o.run : "") + (o.morale ? " · Morale Asset" : "")) + "</div>";
-      if (o.plays.length) groupPlaysByDate(o.plays, o.date).forEach(function (g) { h += '<div class="ter" style="margin-top:2px;overflow-wrap:anywhere">' + esc((g.date !== "No date" ? g.date + ": " : "") + g.plays.map(playLabel).join("  |  ")) + "</div>"; });
-      h += sprayChartHtml(o.plays, true);
-      if (o.note) h += '<div style="font-size:15px;margin-top:2px;overflow-wrap:anywhere">Other observations: ' + esc(o.note) + "</div>";
-      var editingIt = ed && ed.id === o.id;
-      h += '<div class="row" style="margin-top:6px">' + tap(editingIt ? "Editing" : "Edit", "edit", { n: n, v: o.id, small: true, on: editingIt, basis: 100 }) + tap(UI.delId === o.id ? "Tap again to delete" : "Delete", "del", { n: n, v: o.id, small: true, basis: 160 }) + "</div></div>";
-    });
-    h += "</div>";
+    if (canSeeRead()) h += overallReadCard(n, e);
+    h += summaryCard(n, e, sm);
+    h += historyCard(n, e, ed);
+    h += profileCard(n, e, sm);
   }
   return h + "</div>";
 }
@@ -1383,13 +1698,19 @@ function scrollToEl(id) {
 // ---------- Actions ----------
 function goHome() {
   UI.view = "home"; UI.open = ""; UI.seq = null; UI.hitSeq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.editing = null; UI.q = "";
+  UI.panel = "overview"; UI.logKind = "game"; UI.readEdit = null; UI.jumpTo = "";
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   render(); scrollToTop();
 }
-function openPlayer(n, toggle) {
+function openPlayer(n, toggle, panel) {
   UI.view = "home";
   UI.open = toggle && UI.open === n ? "" : n;
   UI.seq = null; UI.hitSeq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.editing = null; UI.msg = "";
+  UI.readEdit = null; UI.jumpTo = "";
+  if (UI.open) {
+    UI.panel = panel || "overview";
+    if (UI.panel === "log" && UI.logKind !== "read") UI.logKind = "game";
+  } else { UI.panel = "overview"; UI.logKind = "game"; }
   render();
   if (UI.open) scrollToEl(rowId(n));
 }
@@ -1406,9 +1727,10 @@ function saveObs(n) {
   S.ps = Object.assign({}, S.ps); S.ps[n] = Object.assign({}, p, { obs: (p.obs || []).concat([o]) });
   S.drafts = Object.assign({}, S.drafts); delete S.drafts[n]; markDraftGone(n);
   persist();
-  UI.open = ""; UI.seq = null; UI.hitSeq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.q = "";
-  flash("Saved", "home");
-  render(); scrollToTop();
+  UI.seq = null; UI.hitSeq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.q = "";
+  UI.panel = "overview"; UI.logKind = "game"; UI.jumpTo = "history";
+  flash("Saved", n);
+  render(); scrollToEl("summary");
   syncSoon(1500);
 }
 function saveEdit(n) {
@@ -1423,6 +1745,7 @@ function saveEdit(n) {
   S.ps = Object.assign({}, S.ps); S.ps[n] = Object.assign({}, p, { obs: list });
   persist();
   UI.editing = null; UI.seq = null; UI.hitSeq = null; UI.clearAsk = false; UI.delId = "";
+  UI.panel = "overview"; UI.logKind = "game"; UI.jumpTo = "history";
   flash("Updated", n);
   render();
   syncSoon(1500);
@@ -1433,7 +1756,8 @@ function startEdit(n, id) {
   UI.editing = { name: n, id: o.id, scout: o.scout, t: Object.assign({}, o.t), hands: o.hands, from: o.date,
     draft: { date: o.date || today(), opp: o.opp, pos: o.pos.slice(), plays: o.plays.map(function (pl) { return Object.assign({}, pl); }), arm: o.arm, hustle: o.hustle, run: o.run, morale: !!o.morale, note: o.note, u: o.u || 0 } };
   UI.seq = null; UI.hitSeq = null; UI.clearAsk = false; UI.delId = ""; UI.msg = "";
-  render(); scrollToEl(rowId(n) + "-log");
+  UI.panel = "log"; UI.logKind = "game"; UI.readEdit = null; UI.jumpTo = "";
+  render(); scrollToEl(rowId(n));
 }
 function deleteObs(n, id) {
   if (UI.delId !== id) { UI.delId = id; render(); return; }
@@ -1473,6 +1797,7 @@ function exportJson() {
     var e = effOf(p); var sm = summarize(e.obs); var dr = S.drafts[p.n];
     return { player: p.n, team: p.t, status: e.st, grade: e.g, positions: e.p, likes: e.likes,
       questions: e.qs.map(function (x) { return { text: x.text, answered: x.done }; }),
+      overall_read: e.read && readHasContent(e.read) ? e.read : undefined,
       suggested_grade: sm.suggested, play_total: sm.n, good_plays: sm.good, bad_plays: sm.bad,
       play_counts: structCounts(sm.c), plays_summary: playsText(sm.c), hits_summary: hitsText(sm.c), hustle: sm.hustle, running: sm.run, arm: sm.arm, hands: sm.hands, morale_asset: sm.morale, legacy_taps: sm.tot, obs_by_scout: sm.scouts,
       unsaved_draft: draftHasContent(dr) ? { date: dr.date, opponent: dr.opp, positions: dr.pos, plays: dr.plays, play_labels: dr.plays.map(function (pl) { return playLabel(pl) + (playDateOf(pl, dr.date) ? " (" + playDateOf(pl, dr.date) + ")" : ""); }), arm: dr.arm, hustle: dr.hustle, run: dr.run, morale: !!dr.morale, note: dr.note, updated_at: dr.u } : undefined,
@@ -1606,7 +1931,7 @@ document.addEventListener("click", function (ev) {
     case "sort": UI.sortBy = v; render(); break;
     case "showAll": UI.showAll = !UI.showAll; render(); break;
     case "open": openPlayer(n, true); break;
-    case "openRecent": openPlayer(n, false); break;
+    case "openRecent": openPlayer(n, false, "log"); break;
     case "status": patch(n, function (s) { return Object.assign({}, s, { st: v }); }); render(); break;
     case "grade": case "useSug":
       p = findPlayer(n); e = effOf(p);
@@ -1628,6 +1953,78 @@ document.addEventListener("click", function (ev) {
       var qs = e.qs.concat([{ id: "u" + Date.now(), text: UI.newQ.trim(), done: false }]);
       patch(n, function (s) { return Object.assign({}, s, { qs: qs }); });
       UI.newQ = ""; render(); break;
+    case "panel":
+      if (!findPlayer(n)) break;
+      UI.open = n; UI.editing = null; UI.seq = null; UI.hitSeq = null;
+      if (v === "log") { UI.panel = "log"; if (!canSeeRead()) UI.logKind = "game"; UI.jumpTo = ""; render(); scrollToEl("log-form"); }
+      else if (v === "history") { UI.panel = "overview"; UI.logKind = "game"; UI.readEdit = null; UI.jumpTo = "history"; render(); scrollToEl("history"); }
+      else { UI.panel = "overview"; UI.logKind = "game"; UI.readEdit = null; UI.jumpTo = ""; render(); if (document.getElementById("overall-read")) scrollToEl("overall-read"); else scrollToEl("summary"); }
+      break;
+    case "logKind":
+      if (!canSeeRead()) break;
+      UI.logKind = v === "read" ? "read" : "game";
+      UI.seq = null; UI.hitSeq = null;
+      if (UI.logKind === "read") { UI.readEdit = readEditOf(effOf(findPlayer(n))); UI.panel = "log"; }
+      else UI.readEdit = null;
+      render(); break;
+    case "editRead":
+      if (!canSeeRead()) break;
+      UI.panel = "log"; UI.logKind = "read"; UI.editing = null;
+      UI.readEdit = readEditOf(effOf(findPlayer(n)));
+      render(); scrollToEl("log-form"); break;
+    case "readDir":
+      if (!canSeeRead() || H_DIR.indexOf(v) < 0) break;
+      UI.readEdit = Object.assign({}, readEditOf(effOf(findPlayer(n))));
+      UI.readEdit.hitDir = UI.readEdit.hitDir === v ? "" : v;
+      render(); break;
+    case "readDepth":
+      if (!canSeeRead() || H_DEPTH.indexOf(v) < 0) break;
+      UI.readEdit = Object.assign({}, readEditOf(effOf(findPlayer(n))));
+      UI.readEdit.hitDepth = UI.readEdit.hitDepth === v ? "" : v;
+      render(); break;
+    case "readPower":
+      if (!canSeeRead() || H_POWER.indexOf(v) < 0) break;
+      UI.readEdit = Object.assign({}, readEditOf(effOf(findPlayer(n))));
+      UI.readEdit.hitPower = UI.readEdit.hitPower === v ? "" : v;
+      render(); break;
+    case "readArm":
+      if (!canSeeRead()) break;
+      UI.readEdit = Object.assign({}, readEditOf(effOf(findPlayer(n))));
+      UI.readEdit.arm = UI.readEdit.arm === v ? "" : v;
+      render(); break;
+    case "readRun":
+      if (!canSeeRead() || RUN.indexOf(v) < 0) break;
+      UI.readEdit = Object.assign({}, readEditOf(effOf(findPlayer(n))));
+      UI.readEdit.run = UI.readEdit.run === v ? "" : v;
+      render(); break;
+    case "readMorale":
+      if (!canSeeRead()) break;
+      UI.readEdit = Object.assign({}, readEditOf(effOf(findPlayer(n))));
+      UI.readEdit.morale = !UI.readEdit.morale;
+      render(); break;
+    case "saveRead":
+      if (!canSeeRead()) break;
+      (function () {
+        var raw = Object.assign({}, UI.readEdit || {}, { u: Date.now() });
+        var cleaned = cleanRead(raw);
+        patch(n, function (s) {
+          var out = Object.assign({}, s);
+          if (cleaned && readHasContent(cleaned)) out.read = cleaned; else { delete out.read; }
+          return out;
+        });
+        UI.readEdit = null; UI.panel = "overview"; UI.logKind = "game"; UI.jumpTo = "";
+        flash("Saved overall read", n);
+        render(); scrollToEl("overall-read");
+        syncSoon(1500);
+      })();
+      break;
+    case "cancelRead":
+      UI.readEdit = null; UI.logKind = "game"; UI.panel = "overview"; render(); break;
+    case "toggleSec":
+      if (!v) break;
+      if (!UI.secClosed) UI.secClosed = {};
+      UI.secClosed[v] = isSecOpen(v, false);
+      render(); break;
     case "seq": UI.hitSeq = null; UI.seq = { kind: v, a: "" }; render(); break;
     case "step":
       if (!UI.seq) break;
@@ -1698,7 +2095,7 @@ document.addEventListener("click", function (ev) {
       S.drafts = Object.assign({}, S.drafts); delete S.drafts[n]; markDraftGone(n); persist();
       UI.seq = null; UI.hitSeq = null; UI.clearAsk = false; render(); break;
     case "saveEdit": saveEdit(n); break;
-    case "cancelEdit": UI.editing = null; UI.seq = null; UI.hitSeq = null; UI.clearAsk = false; render(); break;
+    case "cancelEdit": UI.editing = null; UI.seq = null; UI.hitSeq = null; UI.clearAsk = false; UI.panel = "overview"; UI.logKind = "game"; render(); break;
     case "edit": startEdit(n, v); break;
     case "del": deleteObs(n, v); break;
     case "addPlayer": addPlayer(); break;
@@ -1724,6 +2121,12 @@ document.addEventListener("input", function (ev) {
   else if (k === "likes") patch(n, function (s) { return Object.assign({}, s, { likes: val }); });
   else if (k === "newq") { UI.newQ = val; var b = t.closest(".row").querySelector('[data-act="qAdd"]'); if (b) b.disabled = !val.trim(); }
   else if (k === "note") { setForm(n, function (s) { return Object.assign({}, s, { note: val }); }); updateFormButtons(n); }
+  else if (k === "readHitNote" || k === "readFieldNote" || k === "readPitchNote") {
+    if (!UI.readEdit) UI.readEdit = readEditOf(effOf(findPlayer(n)));
+    if (k === "readHitNote") UI.readEdit.hitNote = val;
+    if (k === "readFieldNote") UI.readEdit.fieldNote = val;
+    if (k === "readPitchNote") UI.readEdit.pitchNote = val;
+  }
   else if (k === "addName") UI.addName = val;
   else if (k === "setKey") {
     var vv = val.trim();
