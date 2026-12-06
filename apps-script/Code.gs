@@ -35,8 +35,11 @@ const CC_HIT = ["Gr", "LD", "PF"];
 const CC_TH = ["GTh", "ETh"];
 const E_WHAT = ["Gr", "PF", "LD", "DroppedTh", "BadTh", "IncP", "IncBR"];
 const E_REC = ["GRec", "BRec", "none"];
-const SINGLES = ["GSt", "SPl", "GBR"];
+const SINGLES = ["GSt", "SPl", "GBR", "GTh"];
 const PITCH = ["BB", "K"];
+const H_DIR = ["HL", "HC", "HR", "HA"];
+const H_DEPTH = ["HInf", "HGap", "HLong"];
+const H_POWER = ["HHard", "HAvg", "HWeak"];
 const HUSTLE = ["LH", "MH", "HH"];
 const RUN = ["FastR", "AvgR", "SlowR"];
 const OLD_SPEED = { fast: "FastR", avg: "AvgR", slow: "SlowR" };
@@ -48,6 +51,9 @@ const LEGEND = [
     ["GRec", "Good recovery"], ["BRec", "Bad recovery"], ["Neither", "No recovery either way (after an E)"],
     ["Done", "Log the play with the choices made so far and stop (no further step)"],
     ["GSt", "Good stop"], ["SPl", "Smart play"], ["GBR", "Good baserunning"],
+    ["HL", "Hits left"], ["HC", "Hits center"], ["HR", "Hits right"], ["HA", "Hits anywhere / all fields"],
+    ["HInf", "Hits to infield"], ["HGap", "Hits between infield and outfield"], ["HLong", "Hits deep / long"],
+    ["HHard", "Hits hard"], ["HAvg", "Hits average"], ["HWeak", "Hits weak"],
     ["BB", "Walk"], ["K", "Strikeout"],
     ["LH", "Low hustle"], ["MH", "Medium hustle"], ["HH", "High hustle"],
     ["FastR", "Fast runner"], ["AvgR", "Average runner"], ["SlowR", "Slow runner"],
@@ -74,6 +80,8 @@ function playLabel(p) {
         return ["CC", p.hit, p.throw].filter((x) => !!x).join(" · ");
     if (p.type === "E")
         return ["E", p.what, p.rec ? recLabel(p.rec) : ""].filter((x) => !!x).join(" · ");
+    if (p.type === "H")
+        return [p.dir, p.depth, p.power].filter((x) => !!x).join(" · ") || "H";
     return p.type;
 }
 function playDateOf(p, fallback) {
@@ -149,6 +157,19 @@ function cleanPlay(x) {
             out.what = what;
         if (rec)
             out.rec = rec;
+        return applyPlayDate(out, p);
+    }
+    if (p.type === "H") {
+        const dir = oneOf(p.dir, H_DIR, "");
+        if (!dir)
+            return null;
+        const out = { type: "H", dir: dir };
+        const depth = oneOf(p.depth, H_DEPTH, "");
+        const power = oneOf(p.power, H_POWER, "");
+        if (depth)
+            out.depth = depth;
+        if (power)
+            out.power = power;
         return applyPlayDate(out, p);
     }
     if (typeof p.type === "string" && SINGLES.indexOf(p.type) >= 0)
@@ -467,6 +488,14 @@ function tallyPlays(plays) {
             else
                 add("E.noRec");
         }
+        else if (p.type === "H") {
+            if (p.dir)
+                add("H." + p.dir);
+            if (p.depth)
+                add("H." + p.depth);
+            if (p.power)
+                add("H." + p.power);
+        }
     }
     return c;
 }
@@ -493,6 +522,13 @@ function playsText(c) {
     }
     return parts.join(" · ");
 }
+function hitsText(c) {
+    if (cv(c, "H") <= 0)
+        return "";
+    const groups = [H_DIR, H_DEPTH, H_POWER].map((keys) => keys.filter((k) => cv(c, "H." + k) > 0).map((k) => k + " " + cv(c, "H." + k)).join(", "));
+    const extra = groups.filter((s) => s.length > 0).join("; ");
+    return "Hits " + cv(c, "H") + (extra ? " (" + extra + ")" : "");
+}
 function subObj(c, pre, keys) {
     const o = {};
     for (const k of keys)
@@ -503,7 +539,7 @@ function structCounts(c) {
     return {
         CC: { total: cv(c, "CC"), hit: subObj(c, "CC", CC_HIT), throw: subObj(c, "CC", CC_TH), no_throw: cv(c, "CC.noThrow") },
         E: { total: cv(c, "E"), what: subObj(c, "E", E_WHAT), recovery: subObj(c, "E", E_REC), no_recovery: cv(c, "E.noRec") },
-        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"), BB: cv(c, "BB"), K: cv(c, "K"),
+        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"), GTh: cv(c, "GTh"), BB: cv(c, "BB"), K: cv(c, "K"), H: { total: cv(c, "H"), dir: subObj(c, "H", H_DIR), depth: subObj(c, "H", H_DEPTH), power: subObj(c, "H", H_POWER) },
     };
 }
 function legacyText(t) {

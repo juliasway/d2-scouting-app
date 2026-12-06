@@ -91,8 +91,11 @@ const CC_HIT = ["Gr", "LD", "PF"];
 const CC_TH = ["GTh", "ETh"];
 const E_WHAT = ["Gr", "PF", "LD", "DroppedTh", "BadTh", "IncP", "IncBR"];
 const E_REC = ["GRec", "BRec", "none"];
-const SINGLES = ["GSt", "SPl", "GBR"];
+const SINGLES = ["GSt", "SPl", "GBR", "GTh"];
 const PITCH = ["BB", "K"];
+const H_DIR = ["HL", "HC", "HR", "HA"];
+const H_DEPTH = ["HInf", "HGap", "HLong"];
+const H_POWER = ["HHard", "HAvg", "HWeak"];
 const HUSTLE = ["LH", "MH", "HH"];
 const RUN = ["FastR", "AvgR", "SlowR"];
 const OLD_SPEED = { fast: "FastR", avg: "AvgR", slow: "SlowR" };
@@ -104,6 +107,9 @@ const LEGEND = [
     ["GRec", "Good recovery"], ["BRec", "Bad recovery"], ["Neither", "No recovery either way (after an E)"],
     ["Done", "Log the play with the choices made so far and stop (no further step)"],
     ["GSt", "Good stop"], ["SPl", "Smart play"], ["GBR", "Good baserunning"],
+    ["HL", "Hits left"], ["HC", "Hits center"], ["HR", "Hits right"], ["HA", "Hits anywhere / all fields"],
+    ["HInf", "Hits to infield"], ["HGap", "Hits between infield and outfield"], ["HLong", "Hits deep / long"],
+    ["HHard", "Hits hard"], ["HAvg", "Hits average"], ["HWeak", "Hits weak"],
     ["BB", "Walk"], ["K", "Strikeout"],
     ["LH", "Low hustle"], ["MH", "Medium hustle"], ["HH", "High hustle"],
     ["FastR", "Fast runner"], ["AvgR", "Average runner"], ["SlowR", "Slow runner"],
@@ -130,6 +136,8 @@ function playLabel(p) {
         return ["CC", p.hit, p.throw].filter((x) => !!x).join(" · ");
     if (p.type === "E")
         return ["E", p.what, p.rec ? recLabel(p.rec) : ""].filter((x) => !!x).join(" · ");
+    if (p.type === "H")
+        return [p.dir, p.depth, p.power].filter((x) => !!x).join(" · ") || "H";
     return p.type;
 }
 function playDateOf(p, fallback) {
@@ -205,6 +213,19 @@ function cleanPlay(x) {
             out.what = what;
         if (rec)
             out.rec = rec;
+        return applyPlayDate(out, p);
+    }
+    if (p.type === "H") {
+        const dir = oneOf(p.dir, H_DIR, "");
+        if (!dir)
+            return null;
+        const out = { type: "H", dir: dir };
+        const depth = oneOf(p.depth, H_DEPTH, "");
+        const power = oneOf(p.power, H_POWER, "");
+        if (depth)
+            out.depth = depth;
+        if (power)
+            out.power = power;
         return applyPlayDate(out, p);
     }
     if (typeof p.type === "string" && SINGLES.indexOf(p.type) >= 0)
@@ -523,6 +544,14 @@ function tallyPlays(plays) {
             else
                 add("E.noRec");
         }
+        else if (p.type === "H") {
+            if (p.dir)
+                add("H." + p.dir);
+            if (p.depth)
+                add("H." + p.depth);
+            if (p.power)
+                add("H." + p.power);
+        }
     }
     return c;
 }
@@ -549,6 +578,13 @@ function playsText(c) {
     }
     return parts.join(" · ");
 }
+function hitsText(c) {
+    if (cv(c, "H") <= 0)
+        return "";
+    const groups = [H_DIR, H_DEPTH, H_POWER].map((keys) => keys.filter((k) => cv(c, "H." + k) > 0).map((k) => k + " " + cv(c, "H." + k)).join(", "));
+    const extra = groups.filter((s) => s.length > 0).join("; ");
+    return "Hits " + cv(c, "H") + (extra ? " (" + extra + ")" : "");
+}
 function subObj(c, pre, keys) {
     const o = {};
     for (const k of keys)
@@ -559,7 +595,7 @@ function structCounts(c) {
     return {
         CC: { total: cv(c, "CC"), hit: subObj(c, "CC", CC_HIT), throw: subObj(c, "CC", CC_TH), no_throw: cv(c, "CC.noThrow") },
         E: { total: cv(c, "E"), what: subObj(c, "E", E_WHAT), recovery: subObj(c, "E", E_REC), no_recovery: cv(c, "E.noRec") },
-        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"), BB: cv(c, "BB"), K: cv(c, "K"),
+        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"), GTh: cv(c, "GTh"), BB: cv(c, "BB"), K: cv(c, "K"), H: { total: cv(c, "H"), dir: subObj(c, "H", H_DIR), depth: subObj(c, "H", H_DEPTH), power: subObj(c, "H", H_POWER) },
     };
 }
 function legacyText(t) {
@@ -843,7 +879,7 @@ function syncReady() { return !!(syncUrl() && SET.key); }
 
 // ---------- View state ----------
 var UI = { view: "home", tab: "watch", q: "", teamF: "all", sortBy: "team", showAll: false, open: "", newQ: "", delId: "", clearAsk: false,
-  addName: "", addTeam: "", addMsg: "", seq: null, msg: "", msgWhere: "", editing: null, setMsg: "", restoreMsg: "", shareMsg: "", syncing: false };
+  addName: "", addTeam: "", addMsg: "", seq: null, hitSeq: null, msg: "", msgWhere: "", editing: null, setMsg: "", restoreMsg: "", shareMsg: "", syncing: false };
 var pendingRender = false;
 var msgTimer = null;
 
@@ -961,7 +997,7 @@ function homeView() {
   html += '<div class="card"><h2>Add a player</h2><div class="row" style="align-items:flex-end"><div class="f" style="flex:2 1 150px"><label class="fld" for="addName">Name (returning or new player)</label><input type="text" id="addName" data-in="addName" placeholder="First Last" value="' + esc(UI.addName) + '"></div>' +
     '<div class="f"><label class="fld" for="addTeam">Current team</label><select id="addTeam" data-in="addTeam"><option value="">Returning / none</option>' + TEAMS.map(function (t) { return '<option value="' + esc(t) + '"' + (UI.addTeam === t ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div>" + tap("Add player", "addPlayer", { basis: 140 }) + "</div>" + (UI.addMsg ? '<div class="sub" style="margin-top:8px">' + esc(UI.addMsg) + "</div>" : "") + "</div>";
   // Legend
-  html += '<div class="card"><h2>Legend</h2><div class="sub" style="margin-bottom:10px">How plays log: CC, then Gr, LD or PF, then GTh or ETh. E, then what happened, then GRec, BRec or Neither. At any step, tap Done to record the play as-is, for example a clean catch with no throw. Cancel backs out without logging. GSt, SPl and GBR log in one tap. You can mark more than one position played that day. When P is marked for that day, a Pitching card logs walks (BB) and strikeouts (K). Hustle and Running are one choice per observation. Unsaved entries stay with each player until you tap Save observation. Each play keeps the game date it was logged with. Tap Edit on a saved observation to change it; your unsaved draft is kept.</div><div class="legend">' +
+  html += '<div class="card"><h2>Legend</h2><div class="sub" style="margin-bottom:10px">How plays log: CC, then Gr, LD or PF, then GTh or ETh. E, then what happened, then GRec, BRec or Neither. At any step, tap Done to record the play as-is, for example a clean catch with no throw. Cancel backs out without logging. GSt, SPl and GBR log in one tap. You can mark more than one position played that day. When P is marked for that day, a Pitching card logs walks (BB) and strikeouts (K). GTh is also a one-tap play, and still appears in the CC throw step. Hitting Data logs direction, then depth, then power; Done saves early. Hustle and Running are one choice per observation. Unsaved entries stay with each player until you tap Save observation. Each play keeps the game date it was logged with. Tap Edit on a saved observation to change it; your unsaved draft is kept.</div><div class="legend">' +
     LEGEND.map(function (x) { return "<div><b>" + esc(x[0]) + '</b> — <span class="sub">' + esc(x[1]) + "</span></div>"; }).join("") + "</div></div>";
   return html;
 }
@@ -1053,7 +1089,7 @@ function detailHtml(p, e) {
     });
     h += "</div>";
   }
-  h += '<div class="sub" style="margin:12px 0 6px">Plays (tap CC or E and follow the steps; tap Done to stop early; GSt, SPl and GBR log in one tap)</div>';
+  h += '<div class="sub" style="margin:12px 0 6px">Plays (tap CC or E and follow the steps; tap Done to stop early; GSt, SPl, GBR and GTh log in one tap)</div>';
   if (!seq) {
     h += '<div class="row">' + tap("CC", "seq", { n: n, v: "CC", basis: 90 }) + tap("E", "seq", { n: n, v: "E", basis: 90 }) + SINGLES.map(function (k) { return tap(k, "single", { n: n, v: k, basis: 90 }); }).join("") + "</div>";
   } else {
@@ -1069,6 +1105,19 @@ function detailHtml(p, e) {
     });
     h += '<div class="row" style="margin-top:8px">' + tap("Undo last play", "undo", { n: n, small: true, basis: 160 }) + "</div></div>";
   }
+  var hitSeq = UI.hitSeq;
+  h += '<div class="card" style="margin:12px 0 0"><h2>Hitting Data</h2>';
+  h += '<div class="sub" style="margin-bottom:8px">Direction, then how deep, then how hard. Tap Done to save what you have so far.</div>';
+  if (!hitSeq) {
+    h += '<div class="sub" style="margin-bottom:6px">Direction</div><div class="row">' + H_DIR.map(function (k) { return tap(k, "hitStart", { n: n, v: k, basis: 72 }); }).join("") + "</div>";
+  } else if (!hitSeq.depth) {
+    h += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitSeq.dir + ": how deep? Or tap Done to stop here.") + '</div><div class="row">' + H_DEPTH.map(function (k) { return tap(k, "hitStep", { n: n, v: k, basis: 90 }); }).join("") + "</div>" +
+      '<div class="row" style="margin-top:8px">' + tap("Back", "hitBack", { small: true, basis: 80 }) + tap("Done", "hitDone", { n: n, small: true, primary: true, basis: 80 }) + tap("Cancel", "hitCancel", { small: true, basis: 80 }) + "</div></div>";
+  } else {
+    h += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitSeq.dir + " · " + hitSeq.depth + ": how hard? Or tap Done to stop here.") + '</div><div class="row">' + H_POWER.map(function (k) { return tap(k, "hitStep", { n: n, v: k, basis: 90 }); }).join("") + "</div>" +
+      '<div class="row" style="margin-top:8px">' + tap("Back", "hitBack", { small: true, basis: 80 }) + tap("Done", "hitDone", { n: n, small: true, primary: true, basis: 80 }) + tap("Cancel", "hitCancel", { small: true, basis: 80 }) + "</div></div>";
+  }
+  h += "</div>";
   h += '<div class="sub" style="margin:12px 0 6px">Arm</div><div class="row">' + [["strong", "Strong"], ["average", "Average"], ["weak", "Weak"]].map(function (x) { return tap(x[1], "arm", { n: n, v: x[0], on: draft.arm === x[0], basis: 100 }); }).join("") + "</div>";
   h += '<div class="sub" style="margin:12px 0 6px">Hustle</div><div class="row">' + HUSTLE.map(function (x) { return tap(x, "hustle", { n: n, v: x, on: draft.hustle === x, basis: 100 }); }).join("") + "</div>";
   h += '<div class="sub" style="margin:12px 0 6px">Running</div><div class="row">' + RUN.map(function (x) { return tap(x, "run", { n: n, v: x, on: draft.run === x, basis: 100 }); }).join("") + "</div>";
@@ -1084,6 +1133,7 @@ function detailHtml(p, e) {
     h += '<div style="font-size:15px;line-height:1.5"><div>' + esc(e.obs.length + " observation" + (e.obs.length > 1 ? "s" : "") + (sm.played ? " · played " + sm.played : "")) + "</div>";
     if (Object.keys(sm.scouts).some(function (k) { return k !== "Julia"; })) h += '<div class="sub">By scout: ' + esc(Object.keys(sm.scouts).map(function (k) { return k + " " + sm.scouts[k]; }).join(", ")) + "</div>";
     if (playsText(sm.c)) h += "<div>" + esc(playsText(sm.c)) + "</div>";
+    if (hitsText(sm.c)) h += "<div>" + esc(hitsText(sm.c)) + "</div>";
     if (legacyText(sm.tot)) h += '<div class="sub">' + esc(legacyText(sm.tot)) + "</div>";
     h += "<div>" + esc("Good plays " + fmt1(sm.good) + " of " + sm.n + (sm.n > 0 ? " (" + Math.round((sm.good / sm.n) * 100) + "%)" : "") + (sm.arm ? " · arm " + sm.arm : "") + (sm.hustle ? " · hustle " + sm.hustle : "") + (sm.run ? " · running " + sm.run : "")) + "</div>";
     if (sm.morale) h += "<div>" + esc("Morale Asset · " + sm.morale + " of " + e.obs.length + " observation" + (e.obs.length === 1 ? "" : "s")) + "</div>";
@@ -1091,7 +1141,7 @@ function detailHtml(p, e) {
     h += '<div style="margin-top:10px">';
     e.obs.slice().reverse().forEach(function (o) {
       h += '<div class="obs"><div style="font-size:15px;font-weight:700">' + esc((o.date || "No date") + (o.opp ? " vs " + o.opp : "") + (o.pos.length ? " · played " + o.pos.join(", ") : "") + (!isJulia(o.scout) ? " · by " + o.scout : "")) + "</div>" +
-        '<div class="sub">' + esc(([playsText(tallyPlays(o.plays)), legacyText(o.t)].filter(function (s) { return s.length > 0; }).join(" · ") || "No plays") + (o.arm ? " · arm " + o.arm : "") + (o.hustle ? " · hustle " + o.hustle : "") + (o.run ? " · running " + o.run : "") + (o.morale ? " · Morale Asset" : "")) + "</div>";
+        '<div class="sub">' + esc(([playsText(tallyPlays(o.plays)), hitsText(tallyPlays(o.plays)), legacyText(o.t)].filter(function (s) { return s.length > 0; }).join(" · ") || "No plays") + (o.arm ? " · arm " + o.arm : "") + (o.hustle ? " · hustle " + o.hustle : "") + (o.run ? " · running " + o.run : "") + (o.morale ? " · Morale Asset" : "")) + "</div>";
       if (o.plays.length) groupPlaysByDate(o.plays, o.date).forEach(function (g) { h += '<div class="ter" style="margin-top:2px;overflow-wrap:anywhere">' + esc((g.date !== "No date" ? g.date + ": " : "") + g.plays.map(playLabel).join("  |  ")) + "</div>"; });
       if (o.note) h += '<div style="font-size:15px;margin-top:2px;overflow-wrap:anywhere">Other observations: ' + esc(o.note) + "</div>";
       var editingIt = ed && ed.id === o.id;
@@ -1142,20 +1192,20 @@ function scrollToEl(id) {
 
 // ---------- Actions ----------
 function goHome() {
-  UI.view = "home"; UI.open = ""; UI.seq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.editing = null; UI.q = "";
+  UI.view = "home"; UI.open = ""; UI.seq = null; UI.hitSeq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.editing = null; UI.q = "";
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   render(); scrollToTop();
 }
 function openPlayer(n, toggle) {
   UI.view = "home";
   UI.open = toggle && UI.open === n ? "" : n;
-  UI.seq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.editing = null; UI.msg = "";
+  UI.seq = null; UI.hitSeq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.editing = null; UI.msg = "";
   render();
   if (UI.open) scrollToEl(rowId(n));
 }
 function addPlay(n, pl) {
   setForm(n, function (s) { var st = Object.assign({}, pl, { date: pl.date || s.date }); return Object.assign({}, s, { plays: s.plays.concat([st]) }); });
-  UI.seq = null;
+  UI.seq = null; UI.hitSeq = null;
 }
 function saveObs(n) {
   var d = S.drafts[n] || newDraft();
@@ -1166,7 +1216,7 @@ function saveObs(n) {
   S.ps = Object.assign({}, S.ps); S.ps[n] = Object.assign({}, p, { obs: (p.obs || []).concat([o]) });
   S.drafts = Object.assign({}, S.drafts); delete S.drafts[n]; markDraftGone(n);
   persist();
-  UI.open = ""; UI.seq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.q = "";
+  UI.open = ""; UI.seq = null; UI.hitSeq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.q = "";
   flash("Saved", "home");
   render(); scrollToTop();
   syncSoon(1500);
@@ -1182,7 +1232,7 @@ function saveEdit(n) {
   if (i >= 0) list[i] = o; else list.push(o);
   S.ps = Object.assign({}, S.ps); S.ps[n] = Object.assign({}, p, { obs: list });
   persist();
-  UI.editing = null; UI.seq = null; UI.clearAsk = false; UI.delId = "";
+  UI.editing = null; UI.seq = null; UI.hitSeq = null; UI.clearAsk = false; UI.delId = "";
   flash("Updated", n);
   render();
   syncSoon(1500);
@@ -1192,7 +1242,7 @@ function startEdit(n, id) {
   var o = effOf(p).obs.filter(function (x) { return x.id === id; })[0]; if (!o) return;
   UI.editing = { name: n, id: o.id, scout: o.scout, t: Object.assign({}, o.t), hands: o.hands, from: o.date,
     draft: { date: o.date || today(), opp: o.opp, pos: o.pos.slice(), plays: o.plays.map(function (pl) { return Object.assign({}, pl); }), arm: o.arm, hustle: o.hustle, run: o.run, morale: !!o.morale, note: o.note, u: o.u || 0 } };
-  UI.seq = null; UI.clearAsk = false; UI.delId = ""; UI.msg = "";
+  UI.seq = null; UI.hitSeq = null; UI.clearAsk = false; UI.delId = ""; UI.msg = "";
   render(); scrollToEl(rowId(n) + "-log");
 }
 function deleteObs(n, id) {
@@ -1234,7 +1284,7 @@ function exportJson() {
     return { player: p.n, team: p.t, status: e.st, grade: e.g, positions: e.p, likes: e.likes,
       questions: e.qs.map(function (x) { return { text: x.text, answered: x.done }; }),
       suggested_grade: sm.suggested, play_total: sm.n, good_plays: sm.good, bad_plays: sm.bad,
-      play_counts: structCounts(sm.c), plays_summary: playsText(sm.c), hustle: sm.hustle, running: sm.run, arm: sm.arm, hands: sm.hands, morale_asset: sm.morale, legacy_taps: sm.tot, obs_by_scout: sm.scouts,
+      play_counts: structCounts(sm.c), plays_summary: playsText(sm.c), hits_summary: hitsText(sm.c), hustle: sm.hustle, running: sm.run, arm: sm.arm, hands: sm.hands, morale_asset: sm.morale, legacy_taps: sm.tot, obs_by_scout: sm.scouts,
       unsaved_draft: draftHasContent(dr) ? { date: dr.date, opponent: dr.opp, positions: dr.pos, plays: dr.plays, play_labels: dr.plays.map(function (pl) { return playLabel(pl) + (playDateOf(pl, dr.date) ? " (" + playDateOf(pl, dr.date) + ")" : ""); }), arm: dr.arm, hustle: dr.hustle, run: dr.run, morale: !!dr.morale, note: dr.note, updated_at: dr.u } : undefined,
       observations: e.obs.map(function (o) { return { id: o.id, scout: o.scout, updated_at: o.u, date: o.date, opponent: o.opp, positions: o.pos, plays: o.plays, play_dates: playDateSet(o.plays, o.date), play_labels: o.plays.map(function (pl) { return playLabel(pl) + (playDateOf(pl, o.date) ? " (" + playDateOf(pl, o.date) + ")" : ""); }), hustle: o.hustle, run: o.run, arm: o.arm, hands: o.hands, morale: !!o.morale, legacy_taps: o.t, note: o.note }; }) };
   });
@@ -1388,7 +1438,7 @@ document.addEventListener("click", function (ev) {
       var qs = e.qs.concat([{ id: "u" + Date.now(), text: UI.newQ.trim(), done: false }]);
       patch(n, function (s) { return Object.assign({}, s, { qs: qs }); });
       UI.newQ = ""; render(); break;
-    case "seq": UI.seq = { kind: v, a: "" }; render(); break;
+    case "seq": UI.hitSeq = null; UI.seq = { kind: v, a: "" }; render(); break;
     case "step":
       if (!UI.seq) break;
       if (UI.seq.a === "") { UI.seq = { kind: UI.seq.kind, a: v }; render(); break; }
@@ -1400,8 +1450,30 @@ document.addEventListener("click", function (ev) {
       var pl = { type: UI.seq.kind };
       if (UI.seq.a) { if (UI.seq.kind === "CC") pl.hit = UI.seq.a; else pl.what = UI.seq.a; }
       addPlay(n, pl); render(); break;
-    case "seqCancel": UI.seq = null; render(); break;
+    case "seqCancel": UI.seq = null; UI.hitSeq = null; render(); break;
     case "single": addPlay(n, { type: v }); render(); break;
+    case "hitStart":
+      if (H_DIR.indexOf(v) < 0) break;
+      UI.seq = null; UI.hitSeq = { dir: v, depth: "" }; render(); break;
+    case "hitStep":
+      if (!UI.hitSeq) break;
+      if (!UI.hitSeq.depth) {
+        if (H_DEPTH.indexOf(v) < 0) break;
+        UI.hitSeq = { dir: UI.hitSeq.dir, depth: v }; render(); break;
+      }
+      if (H_POWER.indexOf(v) < 0) break;
+      addPlay(n, { type: "H", dir: UI.hitSeq.dir, depth: UI.hitSeq.depth, power: v }); render(); break;
+    case "hitBack":
+      if (!UI.hitSeq) break;
+      if (UI.hitSeq.depth) UI.hitSeq = { dir: UI.hitSeq.dir, depth: "" };
+      else UI.hitSeq = null;
+      render(); break;
+    case "hitDone":
+      if (!UI.hitSeq) break;
+      var hp = { type: "H", dir: UI.hitSeq.dir };
+      if (UI.hitSeq.depth) hp.depth = UI.hitSeq.depth;
+      addPlay(n, hp); render(); break;
+    case "hitCancel": UI.hitSeq = null; render(); break;
     case "pitchAdd":
       if (PITCH.indexOf(v) < 0) break;
       addPlay(n, { type: v }); render(); break;
@@ -1425,9 +1497,9 @@ document.addEventListener("click", function (ev) {
     case "clearDraft":
       if (!UI.clearAsk) { UI.clearAsk = true; render(); break; }
       S.drafts = Object.assign({}, S.drafts); delete S.drafts[n]; markDraftGone(n); persist();
-      UI.seq = null; UI.clearAsk = false; render(); break;
+      UI.seq = null; UI.hitSeq = null; UI.clearAsk = false; render(); break;
     case "saveEdit": saveEdit(n); break;
-    case "cancelEdit": UI.editing = null; UI.seq = null; UI.clearAsk = false; render(); break;
+    case "cancelEdit": UI.editing = null; UI.seq = null; UI.hitSeq = null; UI.clearAsk = false; render(); break;
     case "edit": startEdit(n, v); break;
     case "del": deleteObs(n, v); break;
     case "addPlayer": addPlayer(); break;
