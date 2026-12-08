@@ -14,8 +14,8 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>
-:root{--teal:#0F766E;--navy:#0B2545;--bg:#F6F8F8;--card:#FFFFFF;--text:#14202B;--sub:#4B5A66;--ter:#7A8893;--line:#D5DDE2;--soft:#E8F1F0;--warn:#B42318;--warnbg:#FDECEA;--r:14px}
-@media (prefers-color-scheme:dark){:root{--bg:#0B1620;--card:#13212D;--text:#EEF3F6;--sub:#B4C2CC;--ter:#8796A2;--line:#2A3B49;--soft:#123533;--warnbg:#3A1512;--warn:#FF8A80}}
+:root{--teal:#0F766E;--navy:#0B2545;--bg:#F6F8F8;--card:#FFFFFF;--text:#14202B;--sub:#4B5A66;--ter:#5F6D79;--line:#D5DDE2;--soft:#E8F1F0;--warn:#B42318;--warnbg:#FDECEA;--accent:var(--teal);--sprayline:var(--navy);--ph:#5F6D79;--r:14px}
+@media (prefers-color-scheme:dark){:root{--bg:#0B1620;--card:#13212D;--text:#EEF3F6;--sub:#B4C2CC;--ter:#A9B8C7;--accent:#45C4B5;--sprayline:#9DB2C2;--ph:#9AA9B6;--line:#2A3B49;--soft:#123533;--warnbg:#3A1512;--warn:#FF8A80}}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
 body{overflow-x:hidden}
@@ -98,6 +98,16 @@ details>summary{cursor:pointer;font-weight:700;font-size:17px;min-height:44px;di
 .save-row.top{position:sticky;top:calc(66px + env(safe-area-inset-top,0px));z-index:30;margin:0 0 12px;padding:8px 0;background:var(--card)}
 .savebar{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:10px calc(14px + env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) calc(14px + env(safe-area-inset-left,0px));background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
 .savebar .row{max-width:720px;margin:0 auto}
+/* Contrast fixes (Dec 8, 2026): dark-mode text that used navy/teal on the dark background, placeholders, dim labels */
+::placeholder{color:var(--ph);opacity:1}
+::-webkit-input-placeholder{color:var(--ph);opacity:1}
+.badge,.msg,.readrow .v{color:var(--accent)}
+.spray svg path[stroke="var(--navy)"]{stroke:var(--sprayline)}
+.spray svg polygon[fill="var(--navy)"]{fill:var(--sprayline)}
+@media (prefers-color-scheme:dark){
+.chip:not(.on){color:var(--text)}
+.readrow b{color:var(--text)}
+}
 </style>
 </head>
 <body>
@@ -1612,7 +1622,7 @@ function profileCard(n, e, sm) {
   });
   e.qs.forEach(function (x) {
     if (!x.done) return;
-    h += '<div class="row" style="align-items:center;padding:6px 0;opacity:.65"><div style="flex:1 1 140px;min-width:0;font-size:15px;text-decoration:line-through;overflow-wrap:anywhere" class="sub">' + esc(x.text) + "</div>" + tap("Reopen", "qOpen", { n: n, v: x.id, small: true, basis: 110 }) + "</div>";
+    h += '<div class="row" style="align-items:center;padding:6px 0;opacity:.85"><div style="flex:1 1 140px;min-width:0;font-size:15px;text-decoration:line-through;overflow-wrap:anywhere" class="sub">' + esc(x.text) + "</div>" + tap("Reopen", "qOpen", { n: n, v: x.id, small: true, basis: 110 }) + "</div>";
   });
   h += '<div class="row" style="align-items:flex-end;margin-top:6px"><div class="f" style="flex:2 1 140px"><label class="fld">Add a question to ask or check</label><input type="text" data-in="newq" data-n="' + esc(n) + '" placeholder="e.g. Does she like to catch?" value="' + esc(UI.newQ) + '"></div>' + tap("Pin question", "qAdd", { n: n, small: true, basis: 120, disabled: !UI.newQ.trim() }) + "</div>";
   return h + "</div>";
