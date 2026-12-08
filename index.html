@@ -95,9 +95,22 @@ details>summary{cursor:pointer;font-weight:700;font-size:17px;min-height:44px;di
 .save-row{flex-wrap:nowrap}
 .save-row .tap{flex:1 1 0}
 .save-row .tap.pri{flex:1.6 1 0}
-.save-row.top{position:sticky;top:calc(66px + env(safe-area-inset-top,0px));z-index:30;margin:0 0 12px;padding:8px 0;background:var(--card)}
+.save-row.top{position:sticky;top:calc(66px + env(safe-area-inset-top,0px));z-index:30;margin:0 0 12px;padding:8px 0;background:var(--card);box-shadow:0 -6px 0 0 var(--card)}
 .savebar{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:10px calc(14px + env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) calc(14px + env(safe-area-inset-left,0px));background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
 .savebar .row{max-width:720px;margin:0 auto}
+.bats-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 12px}
+.bats-pick .row{flex:1 1 230px;max-width:360px}
+/* Section icons (Dec 8, 2026): inline SVG, uses the text color of its button/heading */
+.ico{width:26px;height:26px;flex:0 0 auto;display:inline-block;vertical-align:middle}
+.chip{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.sec-h h2{flex:1 1 auto}
+
+h2.with-ico{display:flex;align-items:center;gap:8px}
+.bats-tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--sub);vertical-align:middle;white-space:nowrap}
+/* Sticky player name (Dec 8, 2026): on an open player's page, her name and team stay pinned just under the top bar while scrolling. */
+.player-pin{position:-webkit-sticky;position:sticky;top:var(--pin-top,calc(61px + env(safe-area-inset-top,0px)));z-index:35;background:var(--card);margin:0 -14px;padding:0 14px;box-shadow:0 1px 0 0 transparent;transition:box-shadow .15s}
+.player-pin.stuck{box-shadow:0 1px 0 0 var(--line),0 7px 10px -8px rgba(0,0,0,.45)}
+.save-row.top{top:var(--save-top,calc(66px + env(safe-area-inset-top,0px)))}
 /* Contrast fixes (Dec 8, 2026): dark-mode text that used navy/teal on the dark background, placeholders, dim labels */
 ::placeholder{color:var(--ph);opacity:1}
 ::-webkit-input-placeholder{color:var(--ph);opacity:1}
@@ -310,7 +323,7 @@ const TALLIES = [
     { k: "hs", label: "Hesitated / afraid of ball", good: false },
 ];
 const LS_KEY = "d2-scouting-app-v1";
-const PS_FIELDS = ["st", "g", "p", "likes", "qs", "read"];
+const PS_FIELDS = ["st", "g", "p", "likes", "qs", "read", "bats"];
 function rowId(name) { return "scout-" + name.replace(/[^a-zA-Z0-9]/g, "-"); }
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
 function today() { const d = new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
@@ -488,6 +501,8 @@ function cleanPS(r) {
         out.p = r.p.filter((x) => POS.indexOf(x) >= 0);
     if (typeof r.likes === "string")
         out.likes = r.likes;
+    if (r.bats === "L" || r.bats === "R" || r.bats === "")
+        out.bats = r.bats;
     if (Array.isArray(r.obs)) {
         const list = [];
         for (const o of r.obs) {
@@ -699,6 +714,7 @@ function eff(s, ps) {
         g: x.g !== undefined ? x.g : s.g,
         p: x.p !== undefined ? x.p : s.p,
         likes: x.likes !== undefined ? x.likes : "",
+        bats: x.bats === "L" || x.bats === "R" ? x.bats : "",
         obs: x.obs !== undefined ? x.obs : [],
         qs: x.qs !== undefined ? x.qs : s.q.map((text, i) => ({ id: "s" + i, text, done: false })),
         read: x.read ? x.read : null,
@@ -1243,9 +1259,9 @@ function syncUrl() { return (SET.url || SYNC_URL || "").trim(); }
 function syncReady() { return !!(syncUrl() && SET.key); }
 
 // ---------- View state ----------
-var UI = { view: "home", tab: "watch", q: "", teamF: "all", sortBy: "team", showAll: false, open: "", newQ: "", delId: "", clearAsk: false,
+var UI = { view: "home", tab: "all", q: "", teamF: "all", sortBy: "team", showAll: false, open: "", newQ: "", delId: "", clearAsk: false,
   addName: "", addTeam: "", addMsg: "", seq: null, hitSeq: null, msg: "", msgWhere: "", editing: null, setMsg: "", restoreMsg: "", shareMsg: "", syncing: false,
-  panel: "overview", logKind: "game", readEdit: null, readFrom: "", readDirect: false, secClosed: {}, jumpTo: "" };
+  panel: "log", logKind: "game", readEdit: null, readFrom: "", readDirect: false, secClosed: {}, jumpTo: "" };
 var pendingRender = false;
 var msgTimer = null;
 
@@ -1429,22 +1445,30 @@ function filteredList(list, effs) {
   if (UI.open && !out.some(function (p) { return p.n === UI.open; })) { var ex = findPlayer(UI.open); if (ex) out.unshift(ex); }
   return out;
 }
+// Bats (Dec 8, 2026): optional per-player L / R, blank by default. Shown next to her name only when set.
+function batsPickerHtml(n, e) {
+  return '<div class="bats-pick"><span class="fld" style="margin:0">Bats</span><div class="row">' + [["L", "L (lefty)"], ["R", "R (righty)"]].map(function (b) {
+    return tap(b[1], "bats", { n: n, v: b[0], small: true, on: e.bats === b[0], basis: 110 });
+  }).join("") + "</div>" + '<span class="ter">' + esc(e.bats ? "Tap again to clear" : "Optional") + "</span></div>";
+}
+function batsTagHtml(e) {
+  return e && (e.bats === "L" || e.bats === "R") ? '<span class="bats-tag">Bats ' + e.bats + "</span>" : "";
+}
 function listHtml(list, effs) {
   var all = filteredList(list, effs);
-  var shown = UI.showAll || UI.open || UI.tab === "drafts" ? all : all.slice(0, 40);
+  var shown = all; // Dec 8, 2026: no 40-player cap, so every player in a filter is visible.
   var html = "";
   shown.forEach(function (p) {
     var e = effs[p.n];
     var badge = draftBadge(S.drafts[p.n]);
     html += '<div class="prow" id="' + rowId(p.n) + '"><button type="button" class="pbtn" data-act="open" data-n="' + esc(p.n) + '">' +
-      '<div class="pmeta"><span class="pname">' + esc(p.n) + '</span><span class="sub">' + esc(STATUS_LABEL[e.st] + (e.obs.length ? " · " + e.obs.length + " logged" : "")) + "</span></div>" +
+      '<div class="pmeta"><span class="pname">' + esc(p.n) + batsTagHtml(e) + '</span><span class="sub">' + esc(STATUS_LABEL[e.st] + (e.obs.length ? " · " + e.obs.length + " logged" : "")) + "</span></div>" +
       '<div class="sub" style="font-size:15px;margin-top:2px;overflow-wrap:anywhere">' + esc(p.t + " · " + (e.p.length ? e.p.join(", ") : "no positions yet") + " · " + (e.g ? "Grade " + e.g : "no grade")) + "</div>" +
       (badge ? '<div class="badge">' + esc(badge) + "</div>" : "") +
       '<div class="ter" style="margin-top:2px">' + esc(p.stat ? "AVG/OBP/SLG " + p.stat : "No book stats") + "</div></button>" +
       (UI.open === p.n ? detailHtml(p, e) : "") + "</div>";
   });
   if (!all.length && (SEED.length || S.added.length)) html += '<div class="sub" style="padding:10px 0">No players match these filters.</div>';
-  if (all.length > 40 && !UI.open) html += '<div class="row" style="margin-top:12px">' + tap(UI.showAll ? "Show first 40" : "Show all " + all.length, "showAll", { basis: 180 }) + "</div>";
   return html;
 }
 function canSeeRead() { return SET.role !== "scout"; }
@@ -1465,15 +1489,36 @@ function sectionHtml(id, title, inner, force, closedHint) {
   var open = isSecOpen(id, force);
   var chev = open ? "▴" : (closedHint || "▾");
   var h = '<div class="section" data-sec="' + esc(id) + '">';
-  h += '<button type="button" class="sec-h" data-act="toggleSec" data-v="' + esc(id) + '"><h2>' + esc(title) + '</h2><span class="chev">' + esc(chev) + "</span></button>";
+  h += '<button type="button" class="sec-h" data-act="toggleSec" data-v="' + esc(id) + '">' + iconHtml(id) + '<h2>' + esc(title) + '</h2><span class="chev">' + esc(chev) + "</span></button>";
   if (open) h += '<div class="sec-body">' + inner + "</div>";
   return h + "</div>";
 }
+// Inline SVG icons (Dec 8, 2026): simple line icons that use the text color, so they match both themes.
+var ICONS = {
+  log: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4"/><path d="M8.5 10h5"/><path d="M14.2 17.6l4.6-4.6 1.6 1.6-4.6 4.6-2.1.5z"/>',
+  overview: '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.8"/>',
+  history: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/>',
+  hitting: '<path d="M4 20l9.5-9.5"/><path d="M12.2 9.2l3-3c1.6-1.6 4-2 5.6-1.4.6 1.6.2 4-1.4 5.6l-3 3z"/><circle cx="4" cy="20" r="1.2"/>',
+  fielding: '<path d="M6 19c-2.5-3-3-7-1.5-10.5C5.6 6 7 5 8.5 5.5c.6-1.6 3-1.8 3.8-.2.9-1.4 3.2-1 3.4.7 1.6-.3 3 1 2.7 2.6 1.6.6 1.8 2.7.4 3.8L15 19z"/><path d="M8.5 5.5L10 11M12.3 5.3L12.5 11M15.7 6L14.8 11"/><path d="M6 19h9"/>',
+  throwing: '<circle cx="8" cy="15" r="4.5"/><path d="M6 11.6c1.4 1.8 1.4 5 0 6.8M10 11.6c-1.4 1.8-1.4 5 0 6.8"/><path d="M13 9c3-3 5.5-3.5 8-3"/><path d="M18.5 3.8L21 6l-2.6 2"/>',
+  running: '<path d="M12 3.5L20.5 12 12 20.5 3.5 12z"/>',
+  pitching: '<circle cx="12" cy="12" r="8.5"/><path d="M7.5 5.2c2.4 3.6 2.4 10 0 13.6M16.5 5.2c-2.4 3.6-2.4 10 0 13.6"/>',
+  makeup: '<path d="M12 20s-7.5-4.6-7.5-10A4 4 0 0 1 12 7.6 4 4 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  notes: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 11h7M9 14.5h7M9 18h4"/>',
+  summary: '<path d="M4 20h16"/><rect x="5.5" y="11" width="3.5" height="7"/><rect x="10.5" y="6" width="3.5" height="12"/><rect x="15.5" y="9" width="3.5" height="9"/>',
+  profile: '<circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1-4 4-6 7.5-6s6.5 2 7.5 6"/>'
+};
+function iconHtml(id) {
+  var d = ICONS[id];
+  if (!d) return "";
+  return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + d + "</svg>";
+}
 function jumpChips(n, cur) {
   var h = '<div class="row jump" style="margin-bottom:12px">';
-  if (canSeeRead()) h += '<button type="button" class="chip' + (cur === "overview" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="overview">Overall read</button>';
-  h += '<button type="button" class="chip' + (cur === "log" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="log">Log a game</button>';
-  h += '<button type="button" class="chip' + (cur === "history" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="history">History</button>';
+  // Dec 8, 2026: Log a game is leftmost; the others keep their relative order.
+  h += '<button type="button" class="chip' + (cur === "log" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="log">' + iconHtml("log") + "<span>Log a game</span></button>";
+  if (canSeeRead()) h += '<button type="button" class="chip' + (cur === "overview" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="overview">' + iconHtml("overview") + "<span>Overall read</span></button>";
+  h += '<button type="button" class="chip' + (cur === "history" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="history">' + iconHtml("history") + "<span>History</span></button>";
   return h + "</div>";
 }
 function currentRead(e) { return (e && e.read) || null; }
@@ -1485,7 +1530,7 @@ function readEditOf(e) {
 function overallReadCard(n, e) {
   var r = currentRead(e);
   var has = readHasContent(r);
-  var h = '<div class="card" id="overall-read"><h2>Overall read</h2>';
+  var h = '<div class="card" id="overall-read"><h2 class="with-ico">' + iconHtml("overview") + 'Overall read</h2>';
   h += '<div class="sub" style="margin-bottom:10px">Your standing judgment — no date needed. Dated game logs still add to the counts below.</div>';
   h += '<div class="readrow"><b>Hitting tendency</b><span class="v">' + esc(has && r.hitDir ? readTendencyText(r) : "—") + "</span></div>";
   if (r && r.hitDir) h += '<div class="ter">Set from your read, not from a counted at-bat.</div>';
@@ -1502,7 +1547,7 @@ function overallReadCard(n, e) {
   return h + "</div>";
 }
 function summaryCard(n, e, sm) {
-  var h = '<div class="card" id="summary"><h2>Summary</h2>';
+  var h = '<div class="card" id="summary"><h2 class="with-ico">' + iconHtml("summary") + 'Summary</h2>';
   var games = e.obs.length;
   var allHits = [];
   e.obs.forEach(function (o) { o.plays.forEach(function (pl) { allHits.push(pl); }); });
@@ -1581,7 +1626,7 @@ function hittingHistoryLine(plays) {
   return parts.join(", ");
 }
 function historyCard(n, e, ed) {
-  var h = '<div class="card" id="history"><h2>History</h2>';
+  var h = '<div class="card" id="history"><h2 class="with-ico">' + iconHtml("history") + 'History</h2>';
   if (!e.obs.length) h += '<div class="sub">No games logged yet.</div>';
   else e.obs.slice().reverse().forEach(function (o) {
     var c = tallyPlays(o.plays);
@@ -1608,7 +1653,7 @@ function historyCard(n, e, ed) {
   return h + "</div>";
 }
 function profileCard(n, e, sm) {
-  var h = '<div class="card" id="profile"><h2>Profile</h2>';
+  var h = '<div class="card" id="profile"><h2 class="with-ico">' + iconHtml("profile") + 'Profile</h2>';
   h += '<div class="h">Status</div><div class="row">' + ["need_scout", "rated", "not_in_plan", "unrated"].map(function (s) { return tap(STATUS_LABEL[s], "status", { n: n, v: s, on: e.st === s }); }).join("") + "</div>";
   h += '<div class="h">My grade</div><div class="row">' + ["A", "B", "C"].map(function (g) { return tap(g, "grade", { n: n, v: g, on: e.g === g, basis: 90 }); }).join("") + "</div>";
   h += '<div class="sub" style="margin-top:6px">' + esc((e.g ? "Your grade: " + e.g + ". Tap it again to clear." : "No grade yet.") + (sm.suggested ? " Suggested from plays: " + sm.suggested + " (" + sm.why + ")" : " Suggested from plays: " + sm.why)) + "</div>";
@@ -1638,10 +1683,10 @@ function logFormHtml(n, p, e, draft, has, multi, ed) {
   var general = UI.logKind === "read" && canSeeRead() && !ed;
   var mode = saveModeOf(ed, general);
   var h = '<div class="card" id="log-form">';
-  if (ed) h += "<h2>Editing observation from " + esc(ed.from || "no date") + "</h2>" + '<div class="sub" style="margin:0 0 8px">Your unsaved draft is kept and will come back when you save or cancel.</div>';
-  else if (general && mode === "read") h += "<h2>Edit overall read</h2>" + '<div class="sub" style="margin-bottom:8px">Your standing judgment — no date needed. This is not counted as a game at-bat.</div>';
-  else if (general) h += "<h2>General note</h2>" + '<div class="sub" style="margin-bottom:8px">No date needed. This updates your overall read. It is not counted as a game at-bat.</div>';
-  else h += "<h2>Log what I saw</h2>" + '<div class="sub" style="margin-bottom:8px">This game needs a date. Or switch to a general note if you just want to update your overall read.</div>';
+  if (ed) h += '<h2 class="with-ico">' + iconHtml("log") + "Editing observation from " + esc(ed.from || "no date") + "</h2>" + '<div class="sub" style="margin:0 0 8px">Your unsaved draft is kept and will come back when you save or cancel.</div>';
+  else if (general && mode === "read") h += '<h2 class="with-ico">' + iconHtml("overview") + "Edit overall read</h2>" + '<div class="sub" style="margin-bottom:8px">Your standing judgment — no date needed. This is not counted as a game at-bat.</div>';
+  else if (general) h += '<h2 class="with-ico">' + iconHtml("notes") + "General note</h2>" + '<div class="sub" style="margin-bottom:8px">No date needed. This updates your overall read. It is not counted as a game at-bat.</div>';
+  else h += '<h2 class="with-ico">' + iconHtml("log") + "Log what I saw</h2>" + '<div class="sub" style="margin-bottom:8px">This game needs a date. Or switch to a general note if you just want to update your overall read.</div>';
   if (canSeeRead() && !ed && !UI.readDirect) {
     h += '<div class="row seg" style="margin-bottom:12px">' + tap("This game", "logKind", { n: n, v: "game", on: !general, basis: 140 }) + tap("General note (no date)", "logKind", { n: n, v: "read", on: general, basis: 180 }) + "</div>";
   }
@@ -1750,16 +1795,17 @@ function detailHtml(p, e) {
   var multi = playDateSet(draft.plays, draft.date).length > 1;
   var sm = summarize(e.obs);
   var n = p.n;
-  var panel = UI.panel || "overview";
+  var panel = UI.panel || "log";
   if (ed) panel = "log";
   var h = '<div style="padding:4px 0 18px">';
   if (UI.msg && UI.msgWhere === n) h += '<div class="msg">' + esc(UI.msg) + "</div>";
   if (p.sn) h += '<div class="sub" style="margin-bottom:6px">Earlier note: ' + esc(p.sn) + "</div>";
-  h += '<div class="pname">' + esc(p.n) + "</div>";
-  h += '<div class="meta">' + esc(p.t + " · " + (e.p.length ? e.p.join(", ") : "no positions yet") + (e.g ? " · Grade " + e.g : "") + " · " + STATUS_LABEL[e.st]) + "</div>";
+  h += '<div class="player-pin"><div class="pname">' + esc(p.n) + batsTagHtml(e) + "</div>";
+  h += '<div class="meta">' + esc(p.t + " · " + (e.p.length ? e.p.join(", ") : "no positions yet") + (e.g ? " · Grade " + e.g : "") + " · " + STATUS_LABEL[e.st]) + "</div></div>";
   if (draftHasContent(S.drafts[p.n]) && !ed) h += '<div class="badge" style="margin-bottom:8px">Unsaved draft — open Log a game to finish it</div>';
   var chipCur = panel === "log" ? ((UI.logKind === "read" && !ed) ? "overview" : "log") : (UI.jumpTo === "history" ? "history" : "overview");
   h += jumpChips(n, chipCur);
+  h += batsPickerHtml(n, e);
   if (panel === "log") h += logFormHtml(n, p, e, draft, has, multi, ed);
   else {
     if (canSeeRead()) h += overallReadCard(n, e);
@@ -1797,13 +1843,37 @@ function render() {
   var app = document.getElementById("app");
   app.innerHTML = UI.view === "settings" ? settingsView() : homeView();
   app.classList.toggle("has-savebar", !!document.getElementById("savebar"));
+  updatePinOffsets();
 }
+// Sticky player name: stack it under the fixed top bar, and stack the sticky save row (general note / overall read) under the name.
+function updatePinOffsets() {
+  var tb = document.querySelector(".topbar");
+  var top = tb ? Math.round(tb.getBoundingClientRect().bottom) : 61;
+  var root = document.documentElement.style;
+  root.setProperty("--pin-top", top + "px");
+  var pin = document.querySelector(".player-pin");
+  var pinH = pin ? Math.round(pin.getBoundingClientRect().height) : 0;
+  root.setProperty("--save-top", (pin ? top + pinH + 5 : 66) + "px");
+  var stack = top + pinH;
+  ["#log-form", "#overall-read", "#summary", "#history"].forEach(function (s) { document.querySelectorAll(s).forEach(function (el) { el.style.scrollMarginTop = pin ? (stack + 8) + "px" : ""; }); });
+  updatePinStuck();
+}
+function updatePinStuck() {
+  var pin = document.querySelector(".player-pin");
+  if (!pin) return;
+  var top = parseFloat(getComputedStyle(pin).top) || 0;
+  pin.classList.toggle("stuck", pin.getBoundingClientRect().top <= top + 0.5);
+}
+window.addEventListener("scroll", updatePinStuck, { passive: true });
+window.addEventListener("resize", updatePinOffsets);
+window.addEventListener("orientationchange", updatePinOffsets);
 function renderList() {
   var el = document.getElementById("plist");
   if (!el) return render();
   var list = players(); var effs = {};
   list.forEach(function (p) { effs[p.n] = effOf(p); });
   el.innerHTML = listHtml(list, effs);
+  updatePinOffsets();
 }
 function scrollToTop() { setTimeout(function () { window.scrollTo({ top: 0, behavior: "smooth" }); }, 30); }
 function scrollToEl(id) {
@@ -1814,6 +1884,7 @@ function scrollToEl(id) {
 function goHome() {
   UI.view = "home"; UI.open = ""; UI.seq = null; UI.hitSeq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.editing = null; UI.q = "";
   UI.panel = "overview"; resetReadUI(); UI.jumpTo = "";
+  UI.tab = "all"; UI.teamF = "all"; UI.showAll = false; // Dec 8, 2026: Home always shows the All filter
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   render(); scrollToTop();
 }
@@ -1823,7 +1894,7 @@ function openPlayer(n, toggle, panel) {
   UI.seq = null; UI.hitSeq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.editing = null; UI.msg = "";
   resetReadUI(); UI.jumpTo = "";
   if (UI.open) {
-    UI.panel = panel || "overview";
+    UI.panel = panel || "log";
     if (UI.panel === "log" && UI.logKind !== "read") UI.logKind = "game";
   } else { UI.panel = "overview"; resetReadUI(); }
   render();
@@ -1910,7 +1981,7 @@ function downloadText(name, text) {
 function exportJson() {
   var rows = players().filter(function (p) { return S.ps[p.n] || draftHasContent(S.drafts[p.n]); }).map(function (p) {
     var e = effOf(p); var sm = summarize(e.obs); var dr = S.drafts[p.n];
-    return { player: p.n, team: p.t, status: e.st, grade: e.g, positions: e.p, likes: e.likes,
+    return { player: p.n, team: p.t, status: e.st, grade: e.g, positions: e.p, likes: e.likes, bats: e.bats || "",
       questions: e.qs.map(function (x) { return { text: x.text, answered: x.done }; }),
       overall_read: e.read && readHasContent(e.read) ? e.read : undefined,
       suggested_grade: sm.suggested, play_total: sm.n, good_plays: sm.good, bad_plays: sm.bad,
@@ -2048,6 +2119,10 @@ document.addEventListener("click", function (ev) {
     case "open": openPlayer(n, true); break;
     case "openRecent": openPlayer(n, false, "log"); break;
     case "status": patch(n, function (s) { return Object.assign({}, s, { st: v }); }); render(); break;
+    case "bats":
+      p = findPlayer(n); if (!p) break; e = effOf(p);
+      (function () { var nb = e.bats === v ? "" : (v === "L" || v === "R" ? v : ""); patch(n, function (s) { return Object.assign({}, s, { bats: nb }); }); })();
+      render(); syncSoon(1500); break;
     case "grade": case "useSug":
       p = findPlayer(n); e = effOf(p);
       var next = act === "grade" && e.g === v ? "" : v;

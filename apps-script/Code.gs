@@ -213,7 +213,7 @@ const TALLIES = [
     { k: "hs", label: "Hesitated / afraid of ball", good: false },
 ];
 const LS_KEY = "d2-scouting-app-v1";
-const PS_FIELDS = ["st", "g", "p", "likes", "qs", "read"];
+const PS_FIELDS = ["st", "g", "p", "likes", "qs", "read", "bats"];
 function rowId(name) { return "scout-" + name.replace(/[^a-zA-Z0-9]/g, "-"); }
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
 function today() { const d = new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
@@ -391,6 +391,8 @@ function cleanPS(r) {
         out.p = r.p.filter((x) => POS.indexOf(x) >= 0);
     if (typeof r.likes === "string")
         out.likes = r.likes;
+    if (r.bats === "L" || r.bats === "R" || r.bats === "")
+        out.bats = r.bats;
     if (Array.isArray(r.obs)) {
         const list = [];
         for (const o of r.obs) {
@@ -602,6 +604,7 @@ function eff(s, ps) {
         g: x.g !== undefined ? x.g : s.g,
         p: x.p !== undefined ? x.p : s.p,
         likes: x.likes !== undefined ? x.likes : "",
+        bats: x.bats === "L" || x.bats === "R" ? x.bats : "",
         obs: x.obs !== undefined ? x.obs : [],
         qs: x.qs !== undefined ? x.qs : s.q.map((text, i) => ({ id: "s" + i, text, done: false })),
         read: x.read ? x.read : null,
