@@ -37,10 +37,18 @@ const E_WHAT = ["Gr", "PF", "LD", "DroppedTh", "BadTh", "IncP", "IncBR"];
 const E_REC = ["GRec", "BRec", "none"];
 const SINGLES = ["GSt", "SPl", "GBR", "GTh"];
 const PITCH = ["BB", "K"];
-const H_DIR = ["HL", "HC", "HR", "HA", "HNS"];
+// v14 (Dec 12, 2026): five spray zones. Legacy HL/HC/HR keep their keys and land in the Left / Center / Right zones.
+const H_DIR = ["HL", "HLC", "HC", "HRC", "HR", "HA", "HNS"];
+const H_ZONES = ["HL", "HLC", "HC", "HRC", "HR"];
 const H_DEPTH = ["HInf", "HGap", "HLong"];
 const H_POWER = ["HHard", "HAvg", "HWeak"];
-const H_RESULT = ["Hit", "Out", "EFC"];
+// v14: 1B / 2B / 3B / HRun (home run; shown as "HR") sit beside the generic Hit. "HRun" avoids clashing with the HR (hits right) direction key.
+const H_RESULT = ["Hit", "1B", "2B", "3B", "HRun", "Out", "Err", "FC", "EFC"]; // Err / FC split from legacy EFC (Dec 12, 2026); EFC still loads
+const H_RESULT_PICK = ["Hit", "1B", "2B", "3B", "HRun", "Out", "Err", "FC"];
+const H_HITS = ["Hit", "1B", "2B", "3B", "HRun"];
+// v14: batted-ball (hit) type, optional: Grounder, Line drive, Fly ball, Pop fly.
+const H_KIND = ["Gr", "LD", "Fly", "PF"]; // "Fly" kept only so any entry that stored it still loads and displays
+const H_KIND_PICK = ["Gr", "LD", "PF"]; // Dec 12, 2026: Fly ball removed from the buttons (duplicated Pop fly)
 const HUSTLE = ["LH", "MH", "HH"];
 const RUN = ["FastR", "AvgR", "SlowR"];
 const MAKEUP = [
@@ -59,11 +67,12 @@ const LEGEND = [
     ["GRec", "Good recovery"], ["BRec", "Bad recovery"], ["Neither", "No recovery either way (after an E)"],
     ["Done", "Log the play with the choices made so far and stop (no further step)"],
     ["GSt", "Good stop"], ["SPl", "Smart play"], ["GBR", "Good baserunning"],
-    ["HL", "Hits left"], ["HC", "Hits center"], ["HR", "Hits right"], ["HA", "Hits anywhere / all fields"],
+    ["HL", "Hits left"], ["HLC", "Hits left-center"], ["HC", "Hits center"], ["HRC", "Hits right-center"], ["HR", "Hits right"], ["HA", "Hits anywhere / all fields"],
     ["Not Sure", "direction tendency not known yet"],
     ["HInf", "Hits to infield"], ["HGap", "Hits between infield and outfield"], ["HLong", "Hits deep / long"],
     ["HHard", "Hits hard"], ["HAvg", "Hits average"], ["HWeak", "Hits weak"],
-    ["Hit", "The at-bat was a hit"], ["Out", "The at-bat was an out"], ["Error/FC", "The at-bat was an error or fielder's choice"],
+    ["Fly", "Fly ball (hit type)"],
+    ["Hit", "The at-bat was a hit (type not noted)"], ["1B", "Single"], ["2B", "Double"], ["3B", "Triple"], ["HR (result)", "Home run"], ["Out", "The at-bat was an out"], ["Error", "Reached on error"], ["FC", "Fielder's choice"], ["Error/FC", "Older entries: error or fielder's choice (no longer a button)"],
     ["BB", "Walk"], ["K", "Strikeout"],
     ["LH", "Low hustle"], ["MH", "Medium hustle"], ["HH", "High hustle"],
     ["FastR", "Fast runner"], ["AvgR", "Average runner"], ["SlowR", "Slow runner"],
@@ -75,10 +84,18 @@ const LEGEND = [
 ];
 function recLabel(k) { return k === "none" ? "Neither" : k; }
 function hitDirLabel(k) { return k === "HNS" ? "Not Sure" : k; }
-function hitResultLabel(k) { return k === "EFC" ? "Error/FC" : k; }
+function hitResultLabel(k) { return k === "EFC" ? "Error/FC" : k === "Err" ? "Error" : k === "FC" ? "FC" : k === "HRun" ? "Home run" : k; }
+function hitResultButton(k) { return k === "EFC" ? "Error/FC" : k === "Err" ? "Error" : k === "HRun" ? "HR" : k; }
+function hitKindLabel(k) { return k === "Gr" ? "Grounder" : k === "LD" ? "Line drive" : k === "Fly" ? "Fly ball" : k === "PF" ? "Pop fly" : k; }
+function isHitResult(k) { return H_HITS.indexOf(k) >= 0; }
+function hitZoneShort(k) { return k === "HL" ? "L" : k === "HLC" ? "LC" : k === "HC" ? "C" : k === "HRC" ? "RC" : k === "HR" ? "R" : ""; }
 function hitDirPlain(k) {
     if (k === "HL")
         return "Left field";
+    if (k === "HLC")
+        return "Left-center";
+    if (k === "HRC")
+        return "Right-center";
     if (k === "HC")
         return "Center field";
     if (k === "HR")
@@ -92,6 +109,10 @@ function hitDirPlain(k) {
 function hitDirButton(k) {
     if (k === "HL")
         return "Hits left";
+    if (k === "HLC")
+        return "Left-center";
+    if (k === "HRC")
+        return "Right-center";
     if (k === "HC")
         return "Hits center";
     if (k === "HR")
@@ -224,7 +245,7 @@ function playLabel(p) {
     if (p.type === "E")
         return ["E", p.what, p.rec ? recLabel(p.rec) : ""].filter((x) => !!x).join(" · ");
     if (p.type === "H")
-        return [p.dir ? hitDirLabel(p.dir) : "", p.depth, p.power, p.result ? hitResultLabel(p.result) : ""].filter((x) => !!x).join(" · ") || "H";
+        return [p.dir ? hitDirLabel(p.dir) : "", p.depth, p.power, p.kind || "", p.result ? hitResultLabel(p.result) : ""].filter((x) => !!x).join(" · ") || "H";
     return p.type;
 }
 function playDateOf(p, fallback) {
@@ -310,10 +331,13 @@ function cleanPlay(x) {
         const depth = oneOf(p.depth, H_DEPTH, "");
         const power = oneOf(p.power, H_POWER, "");
         const result = oneOf(p.result, H_RESULT, "");
+        const kind = oneOf(p.kind, H_KIND, "");
         if (depth)
             out.depth = depth;
         if (power)
             out.power = power;
+        if (kind)
+            out.kind = kind;
         if (result)
             out.result = result;
         return applyPlayDate(out, p);
@@ -651,6 +675,8 @@ function tallyPlays(plays) {
                 add("H." + p.depth);
             if (p.power)
                 add("H." + p.power);
+            if (p.kind)
+                add("H.k." + p.kind);
             if (p.result)
                 add("H." + p.result);
         }
@@ -683,8 +709,8 @@ function playsText(c) {
 function hitsText(c) {
     if (cv(c, "H") <= 0)
         return "";
-    const labelOf = (k) => k === "HNS" ? "Not Sure" : k === "EFC" ? "Error/FC" : k;
-    const groups = [H_DIR, H_DEPTH, H_POWER, H_RESULT].map((keys) => keys.filter((k) => cv(c, "H." + k) > 0).map((k) => labelOf(k) + " " + cv(c, "H." + k)).join(", "));
+    const labelOf = (k) => k === "HNS" ? "Not Sure" : k === "EFC" ? "Error/FC" : k === "Err" ? "Error" : k === "HRun" ? "Home run" : k;
+    const groups = [H_DIR, H_DEPTH, H_POWER, H_KIND.map((k) => "k." + k), H_RESULT].map((keys) => keys.filter((k) => cv(c, "H." + k) > 0).map((k) => labelOf(k.replace(/^k\./, "")) + " " + cv(c, "H." + k)).join(", "));
     const extra = groups.filter((s) => s.length > 0).join("; ");
     return "At-bats " + cv(c, "H") + (extra ? " (" + extra + ")" : "");
 }
@@ -700,73 +726,102 @@ function tendencyPhrase(items, n, kind) {
         return (kind === "depth" ? "mostly " : "Mostly ") + ranked[0].label;
     return (kind === "depth" ? "tends toward " : "Tends toward ") + ranked[0].label;
 }
-function sprayNote(left, center, right, dirN, inf, gap, long, depthN) {
+const ZONE_NAME = { HL: "left field", HLC: "left-center", HC: "center field", HRC: "right-center", HR: "right field" };
+const ZONE_SPOT = { HL: "left", HLC: "left-center", HC: "center", HRC: "right-center", HR: "right" };
+const ZONE_TITLE = { HL: "Left", HLC: "Left-center", HC: "Center", HRC: "Right-center", HR: "Right" };
+function tendencyPhrase(items, n, kind) {
+    const ranked = items.map((it) => ({ label: it.label, n: it.n, p: it.n / n })).sort((a, b) => b.p - a.p || a.label.localeCompare(b.label));
+    const even = kind === "depth" ? "mixed depth" : "Sprays to all fields";
+    const last = ranked[ranked.length - 1];
+    if (ranked[0].p < 0.45 && ranked[0].p - last.p <= 0.15)
+        return even;
+    if (ranked[0].p - ranked[1].p <= 0.10 && ranked[1].p - ranked[2].p >= 0.10) {
+        return kind === "depth" ? ("mix of " + ranked[0].label + " and " + ranked[1].label) : ("Sprays to " + ranked[0].label + " and " + ranked[1].label);
+    }
+    if (ranked[0].p >= 0.5)
+        return (kind === "depth" ? "mostly " : "Mostly ") + ranked[0].label;
+    return (kind === "depth" ? "tends toward " : "Tends toward ") + ranked[0].label;
+}
+// v14: five zones. Same wording rules as before; adjacent zones that together hold most balls read as one lean.
+function sprayNote5(z, dirN, inf, gap, long, depthN) {
     if (dirN < 3)
         return "Not enough at-bats yet";
-    const dirPart = tendencyPhrase([{ label: "left field", n: left }, { label: "center field", n: center }, { label: "right field", n: right }], dirN, "dir");
+    const items = H_ZONES.map((k) => ({ k, label: ZONE_NAME[k], n: z[k] || 0 }));
+    const ranked = items.slice().sort((a, b) => b.n - a.n || H_ZONES.indexOf(a.k) - H_ZONES.indexOf(b.k));
+    let dirPart;
+    const top = ranked[0].n / dirN;
+    if (top >= 0.5)
+        dirPart = "Mostly " + ranked[0].label;
+    else {
+        let best = null;
+        for (let i = 0; i < 4; i++) {
+            const n2 = items[i].n + items[i + 1].n;
+            if (!best || n2 > best.n)
+                best = { n: n2, a: items[i], b: items[i + 1] };
+        }
+        if (best && best.n / dirN >= 0.6 && best.a.n > 0 && best.b.n > 0)
+            dirPart = "Sprays to " + best.a.label + " and " + best.b.label;
+        else if (top < 0.35)
+            dirPart = "Sprays to all fields";
+        else
+            dirPart = "Tends toward " + ranked[0].label;
+    }
     const depthPart = depthN >= 3 ? tendencyPhrase([{ label: "infield", n: inf }, { label: "gap", n: gap }, { label: "long", n: long }], depthN, "depth") : "";
     return [dirPart, depthPart].filter((s) => !!s).join("; ");
 }
+function sprayNote(left, center, right, dirN, inf, gap, long, depthN) {
+    return sprayNote5({ HL: left, HC: center, HR: right }, dirN, inf, gap, long, depthN);
+}
 function sprayStats(plays) {
-    let left = 0, center = 0, right = 0, ha = 0, hns = 0, total = 0;
+    let left = 0, lc = 0, center = 0, rc = 0, right = 0, ha = 0, hns = 0, total = 0;
     let inf = 0, gap = 0, long = 0, depthN = 0;
     let hard = 0, avg = 0, weak = 0, powerN = 0;
-    let hit = 0, out = 0, efc = 0, resultN = 0, unknown = 0;
+    let hit = 0, s1 = 0, s2 = 0, s3 = 0, hr = 0, out = 0, efc = 0, err = 0, fc = 0, resultN = 0, unknown = 0;
+    const kinds = {};
     for (const p of plays) {
         if (p.type !== "H")
             continue;
         total += 1;
         if (p.dir === "HL")
             left += 1;
+        else if (p.dir === "HLC")
+            lc += 1;
         else if (p.dir === "HC")
             center += 1;
+        else if (p.dir === "HRC")
+            rc += 1;
         else if (p.dir === "HR")
             right += 1;
         else if (p.dir === "HA")
             ha += 1;
         else if (p.dir === "HNS")
             hns += 1;
-        if (p.depth === "HInf") {
-            inf += 1;
-            depthN += 1;
-        }
-        else if (p.depth === "HGap") {
-            gap += 1;
-            depthN += 1;
-        }
-        else if (p.depth === "HLong") {
-            long += 1;
-            depthN += 1;
-        }
-        if (p.power === "HHard") {
-            hard += 1;
-            powerN += 1;
-        }
-        else if (p.power === "HAvg") {
-            avg += 1;
-            powerN += 1;
-        }
-        else if (p.power === "HWeak") {
-            weak += 1;
-            powerN += 1;
-        }
-        if (p.result === "Hit") {
-            hit += 1;
-            resultN += 1;
-        }
-        else if (p.result === "Out") {
-            out += 1;
-            resultN += 1;
-        }
-        else if (p.result === "EFC") {
-            efc += 1;
-            resultN += 1;
-        }
+        if (p.depth === "HInf") { inf += 1; depthN += 1; }
+        else if (p.depth === "HGap") { gap += 1; depthN += 1; }
+        else if (p.depth === "HLong") { long += 1; depthN += 1; }
+        if (p.power === "HHard") { hard += 1; powerN += 1; }
+        else if (p.power === "HAvg") { avg += 1; powerN += 1; }
+        else if (p.power === "HWeak") { weak += 1; powerN += 1; }
+        if (p.kind)
+            kinds[p.kind] = (kinds[p.kind] || 0) + 1;
+        if (p.result === "Hit") { hit += 1; resultN += 1; }
+        else if (p.result === "1B") { s1 += 1; resultN += 1; }
+        else if (p.result === "2B") { s2 += 1; resultN += 1; }
+        else if (p.result === "3B") { s3 += 1; resultN += 1; }
+        else if (p.result === "HRun") { hr += 1; resultN += 1; }
+        else if (p.result === "Out") { out += 1; resultN += 1; }
+        else if (p.result === "EFC") { efc += 1; resultN += 1; }
+        else if (p.result === "Err") { err += 1; resultN += 1; }
+        else if (p.result === "FC") { fc += 1; resultN += 1; }
         else
             unknown += 1;
     }
-    const dirN = left + center + right;
-    return { total, left, center, right, dirN, ha, hns, inf, gap, long, depthN, hard, avg, weak, powerN, hit, out, efc, resultN, unknown, hitRate: resultN > 0 ? hit / resultN : null, note: sprayNote(left, center, right, dirN, inf, gap, long, depthN) };
+    const dirN = left + lc + center + rc + right;
+    const hitsAll = hit + s1 + s2 + s3 + hr;
+    const z = { HL: left, HLC: lc, HC: center, HRC: rc, HR: right };
+    return { total, left, lc, center, rc, right, z, dirN, ha, hns, inf, gap, long, depthN, hard, avg, weak, powerN, kinds,
+        hit, s1, s2, s3, hr, hitsAll, out, efc, err, fc, resultN, unknown, hitRate: resultN > 0 ? hitsAll / resultN : null,
+        note: sprayNote5(z, dirN, inf, gap, long, depthN) };
 }
 function sprayPct(part, whole) { return whole > 0 ? String(Math.round((part / whole) * 100)) + "%" : "—"; }
 function sprayCountLab(name, part, whole) {
@@ -782,37 +837,73 @@ function arcPath(cx, cy, r, a0, a1) {
     const x0 = polarX(cx, r, a0), y0 = polarY(cy, r, a0), x1 = polarX(cx, r, a1), y1 = polarY(cy, r, a1);
     return "M " + x0.toFixed(1) + " " + y0.toFixed(1) + " A " + r + " " + r + " 0 0 1 " + x1.toFixed(1) + " " + y1.toFixed(1);
 }
-function sprayChartSvg(s) {
-    const cx = 160, cy = 208, R = 186, Rin = 78;
-    const wedges = [
-        { name: "Left", a0: -45, a1: -15, n: s.left },
-        { name: "Center", a0: -15, a1: 15, n: s.center },
-        { name: "Right", a0: 15, a1: 45, n: s.right },
-    ];
+const SPRAY_DOT = { HHard: "#C2410C", HAvg: "#2563EB", HWeak: "#9CA3AF" };
+// v14 field: five wedges (L, LC, C, RC, R), infield arc, dashed Gap/Long split (front half / back half of the outfield), one dot per ball in play.
+function sprayChartSvg(s, plays) {
+    const cx = 160, cy = 228, R = 190, Rin = 80, Rmid = 135;
+    const zones = H_ZONES.map((k, i) => ({ k, a0: -45 + i * 18, a1: -27 + i * 18, n: s.z[k] || 0 }));
     const denom = s.dirN;
-    let paths = "";
-    for (const w of wedges) {
+    let g = "";
+    for (const w of zones) {
         const share = denom > 0 ? w.n / denom : 0;
-        const op = (0.10 + 0.78 * share).toFixed(2);
-        paths += '<path d="' + fanPath(cx, cy, R, w.a0, w.a1) + '" fill="var(--teal)" fill-opacity="' + op + '" stroke="var(--navy)" stroke-width="1.2"></path>';
+        const op = (0.06 + 0.5 * share).toFixed(2);
+        g += '<path d="' + fanPath(cx, cy, R, w.a0, w.a1) + '" fill="var(--teal)" fill-opacity="' + op + '" stroke="var(--navy)" stroke-width="0.8" stroke-opacity="0.55"></path>';
     }
-    paths += '<path d="' + fanPath(cx, cy, Rin, -45, 45) + '" fill="var(--soft)" fill-opacity="0.55" stroke="none"></path>';
-    paths += '<path d="' + arcPath(cx, cy, Rin, -45, 45) + '" fill="none" stroke="var(--navy)" stroke-width="1.6"></path>';
+    g += '<path d="' + fanPath(cx, cy, Rin, -45, 45) + '" fill="var(--soft)" fill-opacity="0.7" stroke="none"></path>';
+    g += '<path d="' + arcPath(cx, cy, Rin, -45, 45) + '" fill="none" stroke="var(--navy)" stroke-width="1.6"></path>';
+    g += '<path class="gapline" d="' + arcPath(cx, cy, Rmid, -45, 45) + '" fill="none" stroke="var(--navy)" stroke-width="1.2" stroke-dasharray="5 4" stroke-opacity="0.8"></path>';
+    g += '<path d="' + arcPath(cx, cy, R, -45, 45) + '" fill="none" stroke="var(--navy)" stroke-width="1.6"></path>';
     const lx = polarX(cx, R, -45).toFixed(1), ly = polarY(cy, R, -45).toFixed(1);
     const rx = polarX(cx, R, 45).toFixed(1), ry = polarY(cy, R, 45).toFixed(1);
-    paths += '<path d="M ' + cx + " " + cy + " L " + lx + " " + ly + " M " + cx + " " + cy + " L " + rx + " " + ry + '" fill="none" stroke="var(--navy)" stroke-width="1.6"></path>';
-    paths += '<polygon points="' + cx + "," + (cy + 3) + " " + (cx - 7) + "," + (cy - 6) + " " + cx + "," + (cy - 12) + " " + (cx + 7) + "," + (cy - 6) + '" fill="var(--navy)"></polygon>';
-    let labels = "";
-    for (const w of wedges) {
-        const mid = (w.a0 + w.a1) / 2;
-        const lr = Rin + (R - Rin) * 0.55;
-        const tx = polarX(cx, lr, mid).toFixed(1), ty = polarY(cy, lr, mid).toFixed(1);
-        const pct = denom > 0 ? Math.round((w.n / denom) * 100) + "%" : "—";
-        labels += '<text x="' + tx + '" y="' + ty + '" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">' + w.name + '</text>';
-        labels += '<text x="' + tx + '" y="' + (Number(ty) + 14).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">' + pct + "</text>";
+    g += '<path d="M ' + cx + " " + cy + " L " + lx + " " + ly + " M " + cx + " " + cy + " L " + rx + " " + ry + '" fill="none" stroke="var(--navy)" stroke-width="1.6"></path>';
+    g += '<polygon points="' + cx + "," + (cy + 3) + " " + (cx - 7) + "," + (cy - 6) + " " + cx + "," + (cy - 12) + " " + (cx + 7) + "," + (cy - 6) + '" fill="var(--navy)"></polygon>';
+    // depth labels just outside the right foul line
+    [["Infield", 50], ["Gap", 108], ["Long", 163]].forEach((d) => {
+        g += '<text x="' + polarX(cx, d[1], 52).toFixed(1) + '" y="' + polarY(cy, d[1], 52).toFixed(1) + '" font-size="10" font-weight="700" fill="var(--sub)" text-anchor="start">' + d[0] + "</text>";
+    });
+    // dots
+    const band = { HInf: [30, 72], HGap: [88, 128], HLong: [142, 182] };
+    const groups = {};
+    const order = [];
+    for (const p of (plays || [])) {
+        if (p.type !== "H" || H_ZONES.indexOf(p.dir) < 0)
+            continue;
+        const key = p.dir + "|" + (p.depth || "");
+        if (!groups[key]) { groups[key] = []; order.push(key); }
+        groups[key].push(p);
     }
-    const aria = "Spray chart: " + sprayCountLab("Left", s.left, s.dirN) + ", " + sprayCountLab("Center", s.center, s.dirN) + ", " + sprayCountLab("Right", s.right, s.dirN);
-    return '<svg viewBox="0 0 320 230" width="100%" height="auto" role="img" aria-label="' + aria.replace(/"/g, "") + '" preserveAspectRatio="xMidYMid meet">' + paths + labels + "</svg>";
+    let dots = "";
+    for (const key of order) {
+        const list = groups[key];
+        const zi = H_ZONES.indexOf(key.split("|")[0]);
+        const a0 = -45 + zi * 18;
+        const depth = key.split("|")[1];
+        const b = band[depth] || null;
+        list.forEach((p, j) => {
+            const m = list.length;
+            const ang = a0 + 18 * ((j + 1) / (m + 1));
+            const r = b ? b[0] + (b[1] - b[0]) * (m === 1 ? 0.5 : 0.2 + 0.6 * ((j % 3) / 2)) : Rmid;
+            const x = polarX(cx, r, ang).toFixed(1), y = polarY(cy, r, ang).toFixed(1);
+            const col = SPRAY_DOT[p.power || ""];
+            if (col)
+                dots += '<circle class="dot" cx="' + x + '" cy="' + y + '" r="5" fill="' + col + '" stroke="#fff" stroke-width="1.4"></circle>';
+            else
+                dots += '<circle class="dot" cx="' + x + '" cy="' + y + '" r="4.5" fill="#fff" stroke="var(--navy)" stroke-width="1.6"></circle>';
+        });
+    }
+    let labels = "";
+    for (const w of zones) {
+        const mid = (w.a0 + w.a1) / 2;
+        const tx = polarX(cx, R + 13, mid).toFixed(1), ty = (polarY(cy, R + 13, mid) + 4).toFixed(1);
+        const pct = denom > 0 ? Math.round((w.n / denom) * 100) + "%" : "—";
+        labels += '<text x="' + tx + '" y="' + ty + '" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">' + hitZoneShort(w.k) + " " + pct + "</text>";
+    }
+    const aria = "Spray chart: " + H_ZONES.map((k) => sprayCountLab(ZONE_TITLE[k], s.z[k] || 0, s.dirN)).join(", ");
+    return '<svg viewBox="0 0 320 240" width="100%" height="auto" role="img" aria-label="' + aria.replace(/"/g, "") + '" preserveAspectRatio="xMidYMid meet">' + g + dots + labels + "</svg>";
+}
+function sprayLegendHtml() {
+    const sw = (c, t, hollow) => '<span class="lg"><span class="lgdot" style="background:' + (hollow ? "#fff" : c) + ";border-color:" + (hollow ? "var(--navy)" : "#fff") + '"></span>' + t + "</span>";
+    return '<div class="spray-legend">' + sw(SPRAY_DOT.HHard, "Hard") + sw(SPRAY_DOT.HAvg, "Average") + sw(SPRAY_DOT.HWeak, "Weak") + sw("", "Power not noted", true) + '<span class="lg">┄ Gap | Long split</span></div>';
 }
 function sprayChartHtml(plays, compact) {
     const s = sprayStats(plays);
@@ -821,8 +912,8 @@ function sprayChartHtml(plays, compact) {
     const cls = compact ? "spray compact" : "spray";
     let h = '<div class="' + cls + '" data-spray="1">';
     if (!compact)
-        h += sprayChartSvg(s);
-    h += '<div class="spray-labs">' + [sprayCountLab("Left", s.left, s.dirN), sprayCountLab("Center", s.center, s.dirN), sprayCountLab("Right", s.right, s.dirN)].join(" · ") + "</div>";
+        h += sprayChartSvg(s, plays) + sprayLegendHtml();
+    h += '<div class="spray-labs">' + H_ZONES.filter((k) => !compact || (s.z[k] || 0) > 0 || k === "HL" || k === "HC" || k === "HR").map((k) => sprayCountLab(ZONE_TITLE[k], s.z[k] || 0, s.dirN)).join(" · ") + "</div>";
     const extra = [];
     if (s.ha > 0)
         extra.push("All fields " + s.ha);
@@ -834,12 +925,27 @@ function sprayChartHtml(plays, compact) {
         h += '<div class="spray-split">' + [sprayCountLab("Infield", s.inf, s.depthN), sprayCountLab("Gap", s.gap, s.depthN), sprayCountLab("Long", s.long, s.depthN)].join(" · ") + "</div>";
     if (s.powerN > 0)
         h += '<div class="spray-split">' + [sprayCountLab("Hard", s.hard, s.powerN), sprayCountLab("Average", s.avg, s.powerN), sprayCountLab("Weak", s.weak, s.powerN)].join(" · ") + "</div>";
+    const kb = H_KIND.filter((k) => s.kinds[k]).map((k) => k + " " + s.kinds[k]);
+    if (kb.length)
+        h += '<div class="spray-split">Hit types: ' + kb.join(" · ") + "</div>";
     if (s.resultN > 0 || s.unknown > 0) {
         const bits = [];
         if (s.hit > 0)
             bits.push("Hit " + s.hit);
+        if (s.s1 > 0)
+            bits.push("1B " + s.s1);
+        if (s.s2 > 0)
+            bits.push("2B " + s.s2);
+        if (s.s3 > 0)
+            bits.push("3B " + s.s3);
+        if (s.hr > 0)
+            bits.push("HR " + s.hr);
         if (s.out > 0)
             bits.push("Out " + s.out);
+        if (s.err > 0)
+            bits.push("Error " + s.err);
+        if (s.fc > 0)
+            bits.push("FC " + s.fc);
         if (s.efc > 0)
             bits.push("E-FC " + s.efc);
         if (s.unknown > 0)
@@ -853,6 +959,129 @@ function sprayChartHtml(plays, compact) {
     h += "</div>";
     return h;
 }
+// ---------- v14 Player Summary: plain-English scouting takeaways from logged balls in play ----------
+function spotName(dir, depth) {
+    const z = ZONE_SPOT[dir] || "";
+    if (depth === "HGap")
+        return "the " + z + " gap";
+    if (depth === "HLong")
+        return "deep " + z;
+    if (depth === "HInf")
+        return z === "center" ? "the infield up the middle" : "the infield, " + z + " side";
+    return z === "center" || z === "left-center" || z === "right-center" ? z : z + " field";
+}
+function capFirst(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
+function pctOf(a, b) { return b > 0 ? Math.round((a / b) * 100) : 0; }
+function powerPhrase(list) {
+    let hard = 0, avg = 0, weak = 0;
+    list.forEach((p) => { if (p.power === "HHard") hard++; else if (p.power === "HAvg") avg++; else if (p.power === "HWeak") weak++; });
+    const n = hard + avg + weak;
+    if (n === 0)
+        return "";
+    if (hard / n >= 0.5)
+        return "hard " + pctOf(hard, n) + "% of the time";
+    if ((hard + avg) / n >= 0.5)
+        return "average to hard " + pctOf(hard + avg, n) + "% of the time";
+    return "weak " + pctOf(weak, n) + "% of the time";
+}
+function sideLean(list) {
+    let l = 0, c = 0, r = 0;
+    list.forEach((p) => { if (p.dir === "HL" || p.dir === "HLC") l += p.dir === "HL" ? 1 : 0.75; if (p.dir === "HLC" || p.dir === "HC" || p.dir === "HRC") c += p.dir === "HC" ? 1 : 0.25; if (p.dir === "HR" || p.dir === "HRC") r += p.dir === "HR" ? 1 : 0.75; });
+    const n = list.length;
+    if (!n)
+        return "";
+    if (l / n >= 0.55 && l > r)
+        return "left";
+    if (r / n >= 0.55 && r > l)
+        return "right";
+    if (c / n >= 0.5)
+        return "middle";
+    return "";
+}
+function playerSummary(plays) {
+    const bip = (plays || []).filter((p) => p.type === "H" && H_ZONES.indexOf(p.dir) >= 0);
+    const N = bip.length;
+    if (N < 2)
+        return { ready: false, n: N, lines: ["Log 2+ at-bats with spray direction to generate a hitting summary."], infield: "", outfield: "" };
+    const lines = [];
+    const groups = {};
+    const order = [];
+    bip.forEach((p) => { const k = p.dir + "|" + (p.depth || ""); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(p); });
+    order.sort((a, b) => groups[b].length - groups[a].length || H_ZONES.indexOf(a.split("|")[0]) - H_ZONES.indexOf(b.split("|")[0]));
+    const k1 = order[0];
+    const g1 = groups[k1];
+    const pw = powerPhrase(g1);
+    let l1 = "Hits to " + spotName(k1.split("|")[0], k1.split("|")[1]) + " most often (" + g1.length + " of " + N + ", " + pctOf(g1.length, N) + "%)" + (pw ? ", " + pw : "") + ".";
+    if (order.length > 1) {
+        const k2 = order[1];
+        l1 += " " + capFirst(spotName(k2.split("|")[0], k2.split("|")[1]).replace(/^the /, "")) + " otherwise (" + groups[k2].length + ").";
+    }
+    lines.push(l1);
+    const inf = bip.filter((p) => p.depth === "HInf");
+    const of = bip.filter((p) => p.depth === "HGap" || p.depth === "HLong");
+    const infWeak = inf.filter((p) => p.power === "HWeak").length;
+    const infHard = inf.filter((p) => p.power === "HHard").length;
+    const infPow = inf.filter((p) => !!p.power).length;
+    if (inf.length) {
+        let t = "Infield balls: " + inf.length + " of " + N + ".";
+        if (infPow && infWeak / infPow >= 0.5)
+            t += " Usually weak (" + infWeak + " of " + infPow + "), likely mis-hits.";
+        else if (infPow && infHard / infPow >= 0.5)
+            t += " Usually hard (" + infHard + " of " + infPow + ").";
+        else if (infPow)
+            t += " Mixed contact.";
+        const il = sideLean(inf);
+        if (inf.length >= 2 && il && il !== "middle")
+            t += " Mostly to the " + il + " side.";
+        lines.push(t);
+    }
+    const gapN = of.filter((p) => p.depth === "HGap").length;
+    const longN = of.length - gapN;
+    if (of.length >= 2) {
+        if (gapN / of.length >= 0.6)
+            lines.push("Outfield balls drop in front (gap " + gapN + " of " + of.length + ").");
+        else if (longN / of.length >= 0.6)
+            lines.push("Outfield balls go deep (long " + longN + " of " + of.length + ").");
+        else
+            lines.push("Outfield balls split between gap (" + gapN + ") and long (" + longN + ").");
+    }
+    const s = sprayStats(plays || []);
+    if (s.powerN >= 2)
+        lines.push("Contact overall: hard " + pctOf(s.hard, s.powerN) + "%, average " + pctOf(s.avg, s.powerN) + "%, weak " + pctOf(s.weak, s.powerN) + "%.");
+    if (s.resultN > 0) {
+        const r = [];
+        if (s.s1) r.push("1B " + s.s1);
+        if (s.s2) r.push("2B " + s.s2);
+        if (s.s3) r.push("3B " + s.s3);
+        if (s.hr) r.push("HR " + s.hr);
+        if (s.hit) r.push("Hit " + s.hit);
+        if (s.out) r.push("Out " + s.out);
+        if (s.err) r.push("Error " + s.err);
+        if (s.fc) r.push("FC " + s.fc);
+        if (s.efc) r.push("E-FC " + s.efc);
+        lines.push("Results: " + r.join(", ") + " · hit rate " + pctOf(s.hitsAll, s.resultN) + "%.");
+    }
+    // Positioning
+    const lean = sideLean(bip);
+    const iLean = inf.length >= 2 ? sideLean(inf) : lean;
+    let infDepth = "normal depth";
+    if (infPow && infWeak / infPow >= 0.5)
+        infDepth = "in";
+    else if (infPow && infHard / infPow >= 0.5)
+        infDepth = "back";
+    const allPow = s.powerN;
+    let ofDepth = "normal depth";
+    if ((of.length >= 2 && longN / of.length >= 0.5) || (allPow >= 2 && s.hard / allPow >= 0.6))
+        ofDepth = "deep";
+    else if (of.length >= 2 && gapN / of.length >= 0.6 && (!allPow || s.hard / allPow < 0.5))
+        ofDepth = "shallow";
+    const leanTxt = (x, verb) => x === "left" ? ", " + verb + " left" : x === "right" ? ", " + verb + " right" : x === "middle" ? ", pinched toward the middle" : ", straight up";
+    const infield = "Infield should play " + infDepth + leanTxt(iLean, "shading toward the") + ".";
+    const outfield = "Outfield should play " + ofDepth + leanTxt(lean, "bearing") + ".";
+    if (N < 5)
+        lines.push("Small sample: " + N + " balls in play so far.");
+    return { ready: true, n: N, lines, infield, outfield };
+}
 function subObj(c, pre, keys) {
     const o = {};
     for (const k of keys)
@@ -863,7 +1092,7 @@ function structCounts(c) {
     return {
         CC: { total: cv(c, "CC"), hit: subObj(c, "CC", CC_HIT), throw: subObj(c, "CC", CC_TH), no_throw: cv(c, "CC.noThrow") },
         E: { total: cv(c, "E"), what: subObj(c, "E", E_WHAT), recovery: subObj(c, "E", E_REC), no_recovery: cv(c, "E.noRec") },
-        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"), GTh: cv(c, "GTh"), BB: cv(c, "BB"), K: cv(c, "K"), H: { total: cv(c, "H"), dir: subObj(c, "H", H_DIR), depth: subObj(c, "H", H_DEPTH), power: subObj(c, "H", H_POWER), result: { Hit: cv(c, "H.Hit"), Out: cv(c, "H.Out"), "Error/FC": cv(c, "H.EFC") } },
+        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"), GTh: cv(c, "GTh"), BB: cv(c, "BB"), K: cv(c, "K"), H: { total: cv(c, "H"), dir: subObj(c, "H", H_DIR), depth: subObj(c, "H", H_DEPTH), power: subObj(c, "H", H_POWER), kind: subObj(c, "H.k", H_KIND), result: { Hit: cv(c, "H.Hit"), "1B": cv(c, "H.1B"), "2B": cv(c, "H.2B"), "3B": cv(c, "H.3B"), HR: cv(c, "H.HRun"), Out: cv(c, "H.Out"), "Error": cv(c, "H.Err"), FC: cv(c, "H.FC"), "Error/FC": cv(c, "H.EFC") } },
     };
 }
 function legacyText(t) {
