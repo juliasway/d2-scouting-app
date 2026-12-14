@@ -37,7 +37,7 @@ const OPP_TEAMS = TEAMS.concat(WINTER_TEAMS.filter((t) => TEAMS.indexOf(t) < 0))
 const FALL_SEASON = "Fall 2026";
 const WINTER_SEASON = "Winter 2027";
 const WINTER_START = "2027-01-01";
-const APP_VERSION = "v16";
+const APP_VERSION = "v17";
 const STATUS_LABEL = { need_scout: "Need to scout", rated: "Rated", not_in_plan: "Not in my plan", unrated: "Unrated" };
 const CC_HIT = ["Gr", "LD", "PF"];
 const CC_TH = ["GTh", "ETh"];
@@ -45,9 +45,11 @@ const E_WHAT = ["Gr", "PF", "LD", "DroppedTh", "BadTh", "IncP", "IncBR"];
 const E_REC = ["GRec", "BRec", "none"];
 const SINGLES = ["GSt", "SPl", "GBR", "GTh"];
 // v16 (Dec 14, 2026): defense marks from the paper form / Quick At-Bat. Bkup = backed up the play; Bob = bobble (not an error), may carry hit Gr/LD/PF.
-// Neutral: they do not count as good or bad plays.
-const DEF_MARKS = ["Bkup", "Bob"];
-function defMarkLabel(k) { return k === "Bkup" ? "Backed up" : k === "Bob" ? "Bobble" : k; }
+// Bkup / Bob are neutral: they do not count as good or bad plays.
+// v17 (Dec 14, 2026): GBag / BBag = good / bad catch at the bag (2nd or 3rd defender on a play). GBag counts as a good play, BBag as a bad play (Bkup / Bob stay neutral).
+const DEF_MARKS = ["Bkup", "Bob", "GBag", "BBag"];
+function defMarkLabel(k) { return k === "Bkup" ? "Backed up" : k === "Bob" ? "Bobble" : k === "GBag" ? "Good catch at bag" : k === "BBag" ? "Bad catch at bag" : k; }
+function defMarkShort(k) { return k === "Bob" ? "Bobble" : k === "GBag" ? "Good bag catch" : k === "BBag" ? "Bad bag catch" : k; }
 const PITCH = ["BB", "K"];
 // v14 (Dec 12, 2026): five spray zones. Legacy HL/HC/HR keep their keys and land in the Left / Center / Right zones.
 const H_DIR = ["HL", "HLC", "HC", "HRC", "HR", "HA", "HNS"];
@@ -80,6 +82,7 @@ const LEGEND = [
     ["Done", "Log the play with the choices made so far and stop (no further step)"],
     ["GSt", "Good stop"], ["SPl", "Smart play"], ["GBR", "Good baserunning"],
     ["Bkup", "Backed up the play"], ["Bobble", "Bobbled the ball (not an error)"],
+    ["GBag", "Good catch at the bag (2nd or 3rd defender)"], ["BBag", "Bad catch at the bag (2nd or 3rd defender)"],
     ["HL", "Hits left"], ["HLC", "Hits left-center"], ["HC", "Hits center"], ["HRC", "Hits right-center"], ["HR", "Hits right"], ["HA", "Hits anywhere / all fields"],
     ["Not Sure", "direction tendency not known yet"],
     ["HInf", "Hits to infield"], ["HGap", "Hits between infield and outfield"], ["HLong", "Hits deep / long"],
@@ -172,7 +175,7 @@ function playButtonLabel(k) {
         return "Clean catch";
     if (k === "E")
         return "Error";
-    if (k === "Bkup" || k === "Bob")
+    if (DEF_MARKS.indexOf(k) >= 0)
         return defMarkLabel(k);
     if (k === "GSt")
         return "Good stop";
@@ -263,6 +266,8 @@ function playLabel(p) {
         return ["Bobble", p.hit].filter((x) => !!x).join(" · ");
     if (p.type === "Bkup")
         return "Bkup";
+    if (p.type === "GBag" || p.type === "BBag")
+        return defMarkLabel(p.type);
     if (p.type === "H")
         return [p.dir ? hitDirLabel(p.dir) : "", p.depth, p.power, p.kind || "", p.result ? hitResultLabel(p.result) : ""].filter((x) => !!x).join(" · ") || "H";
     return p.type;
@@ -781,7 +786,7 @@ function playsText(c) {
     for (const k of DEF_MARKS) {
         if (cv(c, k) > 0) {
             const extra = k === "Bob" ? subCounts(c, "Bob", CC_HIT) : "";
-            parts.push((k === "Bob" ? "Bobble" : k) + " " + cv(c, k) + (extra ? " (" + extra + ")" : ""));
+            parts.push(defMarkShort(k) + " " + cv(c, k) + (extra ? " (" + extra + ")" : ""));
         }
     }
     for (const k of PITCH) {
@@ -1201,7 +1206,7 @@ function structCounts(c) {
     return {
         CC: { total: cv(c, "CC"), hit: subObj(c, "CC", CC_HIT), throw: subObj(c, "CC", CC_TH), no_throw: cv(c, "CC.noThrow") },
         E: { total: cv(c, "E"), what: subObj(c, "E", E_WHAT), recovery: subObj(c, "E", E_REC), no_recovery: cv(c, "E.noRec") },
-        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"), GTh: cv(c, "GTh"), Bkup: cv(c, "Bkup"), Bobble: { total: cv(c, "Bob"), hit: subObj(c, "Bob", CC_HIT) }, BB: cv(c, "BB"), K: cv(c, "K"), H: { total: cv(c, "H"), dir: subObj(c, "H", H_DIR), depth: subObj(c, "H", H_DEPTH), power: subObj(c, "H", H_POWER), kind: subObj(c, "H.k", H_KIND), result: { Hit: cv(c, "H.Hit"), "1B": cv(c, "H.1B"), "2B": cv(c, "H.2B"), "3B": cv(c, "H.3B"), HR: cv(c, "H.HRun"), Out: cv(c, "H.Out"), "Error": cv(c, "H.Err"), FC: cv(c, "H.FC"), "Error/FC": cv(c, "H.EFC") } },
+        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"), GTh: cv(c, "GTh"), Bkup: cv(c, "Bkup"), Bobble: { total: cv(c, "Bob"), hit: subObj(c, "Bob", CC_HIT) }, GoodBagCatch: cv(c, "GBag"), BadBagCatch: cv(c, "BBag"), BB: cv(c, "BB"), K: cv(c, "K"), H: { total: cv(c, "H"), dir: subObj(c, "H", H_DIR), depth: subObj(c, "H", H_DEPTH), power: subObj(c, "H", H_POWER), kind: subObj(c, "H.k", H_KIND), result: { Hit: cv(c, "H.Hit"), "1B": cv(c, "H.1B"), "2B": cv(c, "H.2B"), "3B": cv(c, "H.3B"), HR: cv(c, "H.HRun"), Out: cv(c, "H.Out"), "Error": cv(c, "H.Err"), FC: cv(c, "H.FC"), "Error/FC": cv(c, "H.EFC") } },
     };
 }
 function legacyText(t) {
@@ -1262,6 +1267,10 @@ function summarize(obs) {
         }
         else if (SINGLES.indexOf(p.type) >= 0)
             good += 1;
+        else if (p.type === "GBag")
+            good += 1; // v17: good catch at bag is a good fielding play
+        else if (p.type === "BBag")
+            bad += 1; // v17: bad catch at bag is a bad fielding play
     }
     const n = good + bad;
     const share = (good + 2) / (n + 4);

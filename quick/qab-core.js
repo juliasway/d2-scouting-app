@@ -20,7 +20,9 @@ var INFIELD = ["P", "C", "1B", "2B", "3B", "SS"];
 function qLabel(opts, v) { for (var i = 0; i < opts.length; i++) if (opts[i][1] === v) return opts[i][0]; return v || ""; }
 function hash36(s) { var h = 5381; s = String(s); for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
 function emptyBat() { return { dir: "", power: "", kind: "", depth: "", result: "", hit2: "" }; }
-function emptyDef(pos, n, auto) { return { pos: pos || "", n: n || "", auto: !!auto, bkup: false, glove: "", ball: "", play: "", thr: "" }; }
+function emptyDef(pos, n, auto) { return { pos: pos || "", n: n || "", auto: !!auto, bkup: false, glove: "", ball: "", play: "", thr: "", bag: "" }; }
+// v17: the 2nd and 3rd defenders on a play can be marked Good or Bad catch at the bag (the 1st defender never gets it).
+var BAG_OPTS = [["Good catch at bag", "good"], ["Bad catch at bag", "bad"]];
 function batHasContent(b) { return !!(b && (b.dir || b.power || b.kind || b.depth || b.result)); }
 function halfLabel(ab) { return (ab.half === "B" ? "Bot " : "Top ") + (ab.inning || 1); }
 
@@ -36,7 +38,7 @@ function batPlay(b, date) {
   return p;
 }
 // One defender entry -> fielding plays (CC / E / GSt / SPl / GTh, and v16 Bkup / Bob) plus a few words for the note.
-function defPlays(d, date) {
+function defPlays(d, date, idx) {
   var plays = [], words = [];
   var add = function (p) { if (date) p.date = date; plays.push(p); };
   if (d.glove === "clean") { var cc = { type: "CC" }; if (d.ball) cc.hit = d.ball; if (d.thr === "good") cc.throw = "GTh"; add(cc); }
@@ -49,6 +51,8 @@ function defPlays(d, date) {
   if (d.play === "smart") add({ type: "SPl" });
   if (d.play === "wrong") add({ type: "E", what: "IncP" });
   if (d.bkup) add({ type: "Bkup" });
+  if (idx > 0 && d.bag === "good") add({ type: "GBag" });
+  if (idx > 0 && d.bag === "bad") add({ type: "BBag" });
   return { plays: plays, words: words };
 }
 function batText(b) {
@@ -57,7 +61,7 @@ function batText(b) {
   return [qLabel(DIR_OPTS, b.dir), qLabel(POWER_OPTS, b.power), qLabel(TYPE_OPTS, b.kind), qLabel(DEPTH_OPTS, b.depth), r].filter(Boolean).join(" · ");
 }
 function defText(d) {
-  return [d.bkup ? "Bkup" : "", qLabel(GLOVE_OPTS, d.glove), d.ball, qLabel(PLAY_OPTS, d.play), d.thr ? "Throw " + qLabel(THROW_OPTS, d.thr) : ""].filter(Boolean).join(" · ");
+  return [d.bkup ? "Bkup" : "", qLabel(GLOVE_OPTS, d.glove), d.ball, qLabel(PLAY_OPTS, d.play), d.thr ? "Throw " + qLabel(THROW_OPTS, d.thr) : "", d.bag ? qLabel(BAG_OPTS, d.bag) : ""].filter(Boolean).join(" · ");
 }
 
 function sideOfPlayer(game, n) {
@@ -87,8 +91,8 @@ function gameObs(game, scout) {
       if (bp || line) get(ab.n, bSide).items.push({ u: ab.u, plays: bp ? [bp] : [], pos: [], line: line });
     }
     var shared = (ab.defs || []).filter(function (d) { return d.n; });
-    shared.forEach(function (d, i) {
-      var r = defPlays(d, game.date);
+    shared.forEach(function (d) {
+      var r = defPlays(d, game.date, ab.defs.indexOf(d));
       var others = shared.length > 1 ? " (" + shared.map(function (x) { return x.pos || "?"; }).join("-") + ")" : "";
       var bits = r.words.slice();
       var line = (bits.length || ab.note) ? halfLabel(ab) + " fielding" + (d.pos ? " " + d.pos : "") + others + (bits.length ? ", " + bits.join(", ") : "") + (ab.note ? ": " + ab.note : "") : "";
@@ -239,4 +243,4 @@ function searchRoster(roster, q, preferTeam, limit) {
   out.sort(function (a, b) { return b.s - a.s || a.p.dn.localeCompare(b.p.dn); });
   return out.slice(0, limit || 8).map(function (x) { return x.p; });
 }
-if (typeof module !== "undefined") module.exports = { lineupFromMemory: lineupFromMemory, newerMem: newerMem, memOf: memOf, avgOf: avgOf, fmtAvg: fmtAvg, QPOS: QPOS, batPlay: batPlay, defPlays: defPlays, gameObs: gameObs, buildPackage: buildPackage, afterSync: afterSync, buildRoster: buildRoster, prefillLineup: prefillLineup, holderAt: holderAt, searchRoster: searchRoster, teamsOf: teamsOf, emptyDef: emptyDef, emptyBat: emptyBat, POS_DIR: POS_DIR };
+if (typeof module !== "undefined") module.exports = { BAG_OPTS: BAG_OPTS, defText: defText, lineupFromMemory: lineupFromMemory, newerMem: newerMem, memOf: memOf, avgOf: avgOf, fmtAvg: fmtAvg, QPOS: QPOS, batPlay: batPlay, defPlays: defPlays, gameObs: gameObs, buildPackage: buildPackage, afterSync: afterSync, buildRoster: buildRoster, prefillLineup: prefillLineup, holderAt: holderAt, searchRoster: searchRoster, teamsOf: teamsOf, emptyDef: emptyDef, emptyBat: emptyBat, POS_DIR: POS_DIR };

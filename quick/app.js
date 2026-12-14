@@ -231,6 +231,7 @@ function viewAb(g) {
     h += grp("Glove", chipRow("dset", GLOVE_OPTS.map(function (o) { return [o[0], "glove:" + o[1]]; }), "glove:" + d.glove, { i: i }, "sm"));
     h += grp("Ball", chipRow("dset", BALL_OPTS.map(function (o) { return [o[0], "ball:" + o[1]]; }), "ball:" + d.ball, { i: i }, "sm"));
     h += '<div class="row" style="flex-wrap:nowrap;gap:10px"><div style="flex:2">' + grp("Play", chipRow("dset", PLAY_OPTS.map(function (o) { return [o[0], "play:" + o[1]]; }), "play:" + d.play, { i: i }, "sm")) + '</div><div style="flex:3">' + grp("Throw", chipRow("dset", THROW_OPTS.map(function (o) { return [o[0], "thr:" + o[1]]; }), "thr:" + d.thr, { i: i }, "sm")) + "</div></div>";
+    if (i > 0) h += grp("Catch at the bag <span class=\"mini\">(optional)</span>", chipRow("dset", BAG_OPTS.map(function (o) { return [o[0], "bag:" + o[1]]; }), "bag:" + (d.bag || ""), { i: i }, "bag"));
     if (d.n) h += grp('Arm strength <span class="mini">(general, for ' + esc(firstName(d.n)) + ")</span>", chipRow("arm", ARM_OPTS, dp.arm || "", { i: i }, "sm"));
     h += "</div>";
   });
@@ -381,7 +382,7 @@ function saveAb(g) {
   if (!f.n) { flash("Pick the batter first."); return; }
   if (formEmpty(f)) { flash("Nothing marked yet."); return; }
   f.defs.forEach(function (d) { if (!d.ball && d.glove && f.bat.kind) d.ball = f.bat.kind; });
-  var rec = { n: f.n, bat: clone(f.bat), defs: f.defs.map(function (d) { return { pos: d.pos, n: d.n, bkup: d.bkup, glove: d.glove, ball: d.ball, play: d.play, thr: d.thr }; }), note: f.note.trim() };
+  var rec = { n: f.n, bat: clone(f.bat), defs: f.defs.map(function (d, i) { return { pos: d.pos, n: d.n, bkup: d.bkup, glove: d.glove, ball: d.ball, play: d.play, thr: d.thr, bag: i > 0 ? (d.bag || "") : "" }; }), note: f.note.trim() };
   if (UI.editId) {
     var ab = g.abs.filter(function (a) { return a.id === UI.editId; })[0];
     if (ab) { Object.assign(ab, rec, { u: Date.now(), rev: bump() }); }
@@ -436,7 +437,7 @@ document.addEventListener("click", function (ev) {
     case "arm": var dd = UI.form.defs[i]; if (dd && dd.n) setProf(g, dd.n, "arm", v); break;
     case "fpos": addDefender(g, v); break;
     case "dset": var kv2 = v.split(":"), d = UI.form.defs[i]; if (kv2[0] === "bkup") d.bkup = !d.bkup; else d[kv2[0]] = d[kv2[0]] === kv2[1] ? "" : kv2[1]; break;
-    case "defdel": UI.form.defs.splice(i, 1); break;
+    case "defdel": UI.form.defs.splice(i, 1); if (UI.form.defs[0]) UI.form.defs[0].bag = ""; break;
     case "batstep": var lu = g.lineups[batSide(g)]; if (lu.length) { var ix = -1; lu.forEach(function (x, j) { if (x.n === UI.form.n) ix = j; }); ix = ix < 0 ? (g.next[batSide(g)] || 0) : (ix + (+v) + lu.length) % lu.length; UI.form.n = lu[ix % lu.length].n; } break;
     case "pick": UI.pick = v; UI.q = ""; break;
     case "pickclose": UI.pick = ""; UI.q = ""; break;
