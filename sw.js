@@ -1,6 +1,6 @@
 /* D2 Scouting App: offline shell. Data lives in the browser's storage and the sync sheet, never in this cache.
    Bump CACHE on every deploy so phones pick up the new version. Paths are relative so it works under a GitHub Pages project path. */
-const CACHE = "d2-scouting-v15";
+const CACHE = "d2-scouting-v16";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./hero.jpg"];
 
 self.addEventListener("install", (event) => {
@@ -20,6 +20,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (/script\.google\.com$|script\.googleusercontent\.com$/.test(url.hostname)) return;
   if (/\/sw\.js$/i.test(url.pathname)) return;
+  // Quick At-Bat (./quick/) has its own service worker; never let this one cache its pages as the main index.html.
+  if (/\/quick\//.test(url.pathname)) return;
   const isDoc = req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("index.html");
   if (isDoc) {
     event.respondWith(

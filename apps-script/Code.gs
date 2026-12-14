@@ -37,13 +37,17 @@ const OPP_TEAMS = TEAMS.concat(WINTER_TEAMS.filter((t) => TEAMS.indexOf(t) < 0))
 const FALL_SEASON = "Fall 2026";
 const WINTER_SEASON = "Winter 2027";
 const WINTER_START = "2027-01-01";
-const APP_VERSION = "v15";
+const APP_VERSION = "v16";
 const STATUS_LABEL = { need_scout: "Need to scout", rated: "Rated", not_in_plan: "Not in my plan", unrated: "Unrated" };
 const CC_HIT = ["Gr", "LD", "PF"];
 const CC_TH = ["GTh", "ETh"];
 const E_WHAT = ["Gr", "PF", "LD", "DroppedTh", "BadTh", "IncP", "IncBR"];
 const E_REC = ["GRec", "BRec", "none"];
 const SINGLES = ["GSt", "SPl", "GBR", "GTh"];
+// v16 (Dec 14, 2026): defense marks from the paper form / Quick At-Bat. Bkup = backed up the play; Bob = bobble (not an error), may carry hit Gr/LD/PF.
+// Neutral: they do not count as good or bad plays.
+const DEF_MARKS = ["Bkup", "Bob"];
+function defMarkLabel(k) { return k === "Bkup" ? "Backed up" : k === "Bob" ? "Bobble" : k; }
 const PITCH = ["BB", "K"];
 // v14 (Dec 12, 2026): five spray zones. Legacy HL/HC/HR keep their keys and land in the Left / Center / Right zones.
 const H_DIR = ["HL", "HLC", "HC", "HRC", "HR", "HA", "HNS"];
@@ -75,6 +79,7 @@ const LEGEND = [
     ["GRec", "Good recovery"], ["BRec", "Bad recovery"], ["Neither", "No recovery either way (after an E)"],
     ["Done", "Log the play with the choices made so far and stop (no further step)"],
     ["GSt", "Good stop"], ["SPl", "Smart play"], ["GBR", "Good baserunning"],
+    ["Bkup", "Backed up the play"], ["Bobble", "Bobbled the ball (not an error)"],
     ["HL", "Hits left"], ["HLC", "Hits left-center"], ["HC", "Hits center"], ["HRC", "Hits right-center"], ["HR", "Hits right"], ["HA", "Hits anywhere / all fields"],
     ["Not Sure", "direction tendency not known yet"],
     ["HInf", "Hits to infield"], ["HGap", "Hits between infield and outfield"], ["HLong", "Hits deep / long"],
@@ -167,6 +172,8 @@ function playButtonLabel(k) {
         return "Clean catch";
     if (k === "E")
         return "Error";
+    if (k === "Bkup" || k === "Bob")
+        return defMarkLabel(k);
     if (k === "GSt")
         return "Good stop";
     if (k === "SPl")
@@ -252,6 +259,10 @@ function playLabel(p) {
         return ["CC", p.hit, p.throw].filter((x) => !!x).join(" · ");
     if (p.type === "E")
         return ["E", p.what, p.rec ? recLabel(p.rec) : ""].filter((x) => !!x).join(" · ");
+    if (p.type === "Bob")
+        return ["Bobble", p.hit].filter((x) => !!x).join(" · ");
+    if (p.type === "Bkup")
+        return "Bkup";
     if (p.type === "H")
         return [p.dir ? hitDirLabel(p.dir) : "", p.depth, p.power, p.kind || "", p.result ? hitResultLabel(p.result) : ""].filter((x) => !!x).join(" · ") || "H";
     return p.type;
@@ -349,6 +360,13 @@ function cleanPlay(x) {
             out.kind = kind;
         if (result)
             out.result = result;
+        return applyPlayDate(out, p);
+    }
+    if (typeof p.type === "string" && DEF_MARKS.indexOf(p.type) >= 0) {
+        const out = { type: p.type };
+        const hit = p.type === "Bob" ? oneOf(p.hit, CC_HIT, "") : "";
+        if (hit)
+            out.hit = hit;
         return applyPlayDate(out, p);
     }
     if (typeof p.type === "string" && SINGLES.indexOf(p.type) >= 0)
@@ -469,8 +487,30 @@ function cleanPS(r) {
     }
     return out;
 }
+// v16: tl = each team's last-used batting order and positions (written by Quick At-Bat). { team: { o: [player keys], p: { key: POS }, u: time } }.
+// Owner devices only; per team the newer u wins. Older apps simply drop it.
+function cleanTL(raw) {
+    const out = {};
+    if (!raw || typeof raw !== "object")
+        return out;
+    for (const team of Object.keys(raw).slice(0, 40)) {
+        const v = raw[team];
+        if (!v || typeof v !== "object" || typeof v.u !== "number" || !isFinite(v.u) || v.u <= 0 || !Array.isArray(v.o))
+            continue;
+        const o = v.o.filter((n) => typeof n === "string" && n.trim()).slice(0, 40).map((n) => n.slice(0, 80));
+        const p = {};
+        if (v.p && typeof v.p === "object") {
+            for (const n of o) {
+                if (typeof v.p[n] === "string" && POS.indexOf(v.p[n]) >= 0)
+                    p[n] = v.p[n];
+            }
+        }
+        out[team.slice(0, 40)] = { o, p, u: v.u };
+    }
+    return out;
+}
 function cleanState(raw) {
-    const out = { ps: {}, added: [], drafts: {}, dev: "", scout: "", tomb: [] };
+    const out = { ps: {}, added: [], drafts: {}, dev: "", scout: "", tomb: [], tl: {} };
     if (!raw || typeof raw !== "object")
         return out;
     const o = raw;
@@ -507,11 +547,12 @@ function cleanState(raw) {
                 out.drafts[k] = c;
         }
     }
+    out.tl = cleanTL(o.tl);
     return out;
 }
 function newDevId() { return "d" + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4); }
 function newObsId(dev) { return (dev || "x") + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6); }
-function emptyState() { return { ps: {}, added: [], drafts: {}, dev: "", scout: "", tomb: [] }; }
+function emptyState() { return { ps: {}, added: [], drafts: {}, dev: "", scout: "", tomb: [], tl: {} }; }
 function isJulia(s) { const t = (s || "").trim().toLowerCase(); return t === "" || t === "julia"; }
 function sameScout(a, b) {
     const x = (a || "").trim().toLowerCase();
@@ -622,7 +663,15 @@ function mergeStates(a, b, full, scout) {
         if (!added.some((y) => y.n.toLowerCase() === x.n.toLowerCase()))
             added.push(x);
     }
-    return Object.assign(Object.assign({}, a), { ps, added, tomb });
+    const tl = Object.assign({}, a.tl || {});
+    if (full) {
+        const btl = b.tl || {};
+        for (const t of Object.keys(btl)) {
+            if (!tl[t] || (btl[t].u || 0) > (tl[t].u || 0))
+                tl[t] = btl[t];
+        }
+    }
+    return Object.assign(Object.assign({}, a), { ps, added, tomb, tl });
 }
 function countObs(s) {
     let n = 0;
@@ -693,6 +742,10 @@ function tallyPlays(plays) {
             else
                 add("E.noRec");
         }
+        else if (p.type === "Bob") {
+            if (p.hit)
+                add("Bob." + p.hit);
+        }
         else if (p.type === "H") {
             if (p.dir)
                 add("H." + p.dir);
@@ -724,6 +777,12 @@ function playsText(c) {
     for (const k of SINGLES) {
         if (cv(c, k) > 0)
             parts.push(k + " " + cv(c, k));
+    }
+    for (const k of DEF_MARKS) {
+        if (cv(c, k) > 0) {
+            const extra = k === "Bob" ? subCounts(c, "Bob", CC_HIT) : "";
+            parts.push((k === "Bob" ? "Bobble" : k) + " " + cv(c, k) + (extra ? " (" + extra + ")" : ""));
+        }
     }
     for (const k of PITCH) {
         if (cv(c, k) > 0)
@@ -1142,7 +1201,7 @@ function structCounts(c) {
     return {
         CC: { total: cv(c, "CC"), hit: subObj(c, "CC", CC_HIT), throw: subObj(c, "CC", CC_TH), no_throw: cv(c, "CC.noThrow") },
         E: { total: cv(c, "E"), what: subObj(c, "E", E_WHAT), recovery: subObj(c, "E", E_REC), no_recovery: cv(c, "E.noRec") },
-        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"), GTh: cv(c, "GTh"), BB: cv(c, "BB"), K: cv(c, "K"), H: { total: cv(c, "H"), dir: subObj(c, "H", H_DIR), depth: subObj(c, "H", H_DEPTH), power: subObj(c, "H", H_POWER), kind: subObj(c, "H.k", H_KIND), result: { Hit: cv(c, "H.Hit"), "1B": cv(c, "H.1B"), "2B": cv(c, "H.2B"), "3B": cv(c, "H.3B"), HR: cv(c, "H.HRun"), Out: cv(c, "H.Out"), "Error": cv(c, "H.Err"), FC: cv(c, "H.FC"), "Error/FC": cv(c, "H.EFC") } },
+        GSt: cv(c, "GSt"), SPl: cv(c, "SPl"), GBR: cv(c, "GBR"), GTh: cv(c, "GTh"), Bkup: cv(c, "Bkup"), Bobble: { total: cv(c, "Bob"), hit: subObj(c, "Bob", CC_HIT) }, BB: cv(c, "BB"), K: cv(c, "K"), H: { total: cv(c, "H"), dir: subObj(c, "H", H_DIR), depth: subObj(c, "H", H_DEPTH), power: subObj(c, "H", H_POWER), kind: subObj(c, "H.k", H_KIND), result: { Hit: cv(c, "H.Hit"), "1B": cv(c, "H.1B"), "2B": cv(c, "H.2B"), "3B": cv(c, "H.3B"), HR: cv(c, "H.HRun"), Out: cv(c, "H.Out"), "Error": cv(c, "H.Err"), FC: cv(c, "H.FC"), "Error/FC": cv(c, "H.EFC") } },
     };
 }
 function legacyText(t) {

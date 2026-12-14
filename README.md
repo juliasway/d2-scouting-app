@@ -62,3 +62,12 @@ The live site is https://juliasway.github.io/d2-scouting-app/.
 - Player fields (status, grade, positions, likes, questions): the newer per-field time wins.
 - Scouts can only add or edit their own observations and add players. They see only their own observations and drafts.
 - Drafts (unsaved work on a player): for each player, the newest of each device's draft, or the latest "draft finished or cleared" time, wins. Owner devices share drafts with each other. Each scout's devices share hers. Scout drafts never reach the owner.
+
+## v16 (December 2026)
+
+- **Bkup and Bobble** are real fielding marks. They are buttons in the Fielding section and show in summaries, history and play edits. A Bobble can carry the ball type (Gr/LD/PF) and counts as neither a good nor a bad play.
+- **Team lineups (`tl`)**: each team's last-used batting order and positions sync as a top-level `tl` block (owner only, newest per team wins). Scouts never receive it. v15 clients simply ignore it.
+- **Quick At-Bat** lives in `quick/` (https://juliasway.github.io/d2-scouting-app/quick/): a big-tap page for recording one at-bat and its defenders from the stands, on iPhone or iPad. It has its own service worker (scope `quick/`, cache `d2-quick-atbat-v1`), and the main `sw.js` skips `/quick/` paths so the two never clash. It syncs through the same Apps Script web app with its own device id; entries edited in the main app are never overwritten. The roster comes from the server at runtime, so the page itself contains no player data.
+- Connect Quick At-Bat once with `https://juliasway.github.io/d2-scouting-app/quick/#k=<OWNER_KEY>`. On iPhone and iPad, a Home Screen app keeps its own storage, so open the setup link inside the Home Screen app (or paste the key in its Settings).
+- `apps-script/Code.gs` must be the v16 version before the v16 site goes live. An older server strips Bkup/Bobble and drops `tl`.
+- `sw.js` cache names follow the app version (`d2-scouting-v16`).
