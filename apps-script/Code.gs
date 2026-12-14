@@ -30,6 +30,14 @@ var SEED = []; // Player list is NOT in the public code. It arrives from the syn
 var SEED_ASOF = "";
 const POS = ["P", "C", "1B", "2B", "3B", "SS", "SF", "LF", "LCF", "RCF", "RF"];
 const TEAMS = ["Bat Girls", "Gems", "Hurricanes", "Just4Fun", "Panthers", "Valkyries", "Subs"];
+// v15 (Dec 14, 2026): Winter 2027 D2 teams, plus D1 / D3 player labels for the Add a player list.
+const WINTER_TEAMS = ["Hurricanes", "Panthers", "Sassy Bats", "Sandlot Sisters", "Thunderbolts", "Wicked Witches"];
+const ADD_TEAMS = WINTER_TEAMS.concat(["D1 Player", "D3 Player", "Returning"]);
+const OPP_TEAMS = TEAMS.concat(WINTER_TEAMS.filter((t) => TEAMS.indexOf(t) < 0));
+const FALL_SEASON = "Fall 2026";
+const WINTER_SEASON = "Winter 2027";
+const WINTER_START = "2027-01-01";
+const APP_VERSION = "v15";
 const STATUS_LABEL = { need_scout: "Need to scout", rated: "Rated", not_in_plan: "Not in my plan", unrated: "Unrated" };
 const CC_HIT = ["Gr", "LD", "PF"];
 const CC_TH = ["GTh", "ETh"];
@@ -43,8 +51,8 @@ const H_ZONES = ["HL", "HLC", "HC", "HRC", "HR"];
 const H_DEPTH = ["HInf", "HGap", "HLong"];
 const H_POWER = ["HHard", "HAvg", "HWeak"];
 // v14: 1B / 2B / 3B / HRun (home run; shown as "HR") sit beside the generic Hit. "HRun" avoids clashing with the HR (hits right) direction key.
-const H_RESULT = ["Hit", "1B", "2B", "3B", "HRun", "Out", "Err", "FC", "EFC"]; // Err / FC split from legacy EFC (Dec 12, 2026); EFC still loads
-const H_RESULT_PICK = ["Hit", "1B", "2B", "3B", "HRun", "Out", "Err", "FC"];
+const H_RESULT = ["Hit", "1B", "2B", "3B", "HRun", "Out", "Err", "FC", "EFC", "K", "BB"]; // Err / FC split from legacy EFC (Dec 12, 2026); EFC still loads
+const H_RESULT_PICK = ["Hit", "1B", "2B", "3B", "HRun", "Out", "K", "BB", "Err", "FC"];
 const H_HITS = ["Hit", "1B", "2B", "3B", "HRun"];
 // v14: batted-ball (hit) type, optional: Grounder, Line drive, Fly ball, Pop fly.
 const H_KIND = ["Gr", "LD", "Fly", "PF"]; // "Fly" kept only so any entry that stored it still loads and displays
@@ -84,8 +92,8 @@ const LEGEND = [
 ];
 function recLabel(k) { return k === "none" ? "Neither" : k; }
 function hitDirLabel(k) { return k === "HNS" ? "Not Sure" : k; }
-function hitResultLabel(k) { return k === "EFC" ? "Error/FC" : k === "Err" ? "Error" : k === "FC" ? "FC" : k === "HRun" ? "Home run" : k; }
-function hitResultButton(k) { return k === "EFC" ? "Error/FC" : k === "Err" ? "Error" : k === "HRun" ? "HR" : k; }
+function hitResultLabel(k) { return k === "K" ? "Struck out" : k === "BB" ? "Walked" : k === "EFC" ? "Error/FC" : k === "Err" ? "Error" : k === "FC" ? "FC" : k === "HRun" ? "Home run" : k; }
+function hitResultButton(k) { return k === "K" ? "Struck Out" : k === "BB" ? "Walked" : k === "EFC" ? "Error/FC" : k === "Err" ? "Error" : k === "HRun" ? "HR" : k; }
 function hitKindLabel(k) { return k === "Gr" ? "Grounder" : k === "LD" ? "Line drive" : k === "Fly" ? "Fly ball" : k === "PF" ? "Pop fly" : k; }
 function isHitResult(k) { return H_HITS.indexOf(k) >= 0; }
 function hitZoneShort(k) { return k === "HL" ? "L" : k === "HLC" ? "LC" : k === "HC" ? "C" : k === "HRC" ? "RC" : k === "HR" ? "R" : ""; }
@@ -234,7 +242,7 @@ const TALLIES = [
     { k: "hs", label: "Hesitated / afraid of ball", good: false },
 ];
 const LS_KEY = "d2-scouting-app-v1";
-const PS_FIELDS = ["st", "g", "p", "likes", "qs", "read", "bats"];
+const PS_FIELDS = ["st", "g", "p", "likes", "qs", "read", "bats", "nm", "tm"];
 function rowId(name) { return "scout-" + name.replace(/[^a-zA-Z0-9]/g, "-"); }
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
 function today() { const d = new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
@@ -325,9 +333,10 @@ function cleanPlay(x) {
     }
     if (p.type === "H") {
         const dir = oneOf(p.dir, H_DIR, "");
-        if (!dir)
+        // v15: a strikeout or walk has no batted ball, so it may be logged with no direction.
+        if (!dir && !(p.result === "K" || p.result === "BB"))
             return null;
-        const out = { type: "H", dir: dir };
+        const out = { type: "H", dir: dir || "" };
         const depth = oneOf(p.depth, H_DEPTH, "");
         const power = oneOf(p.power, H_POWER, "");
         const result = oneOf(p.result, H_RESULT, "");
@@ -371,6 +380,7 @@ function cleanDraft(raw) {
         morale: cleanMorale(d.morale),
         makeup: cleanMakeup(d.makeup),
         note: typeof d.note === "string" ? d.note : "",
+        sess: d.sess === "bp" ? "bp" : "",
         u: typeof d.u === "number" && isFinite(d.u) && d.u > 0 ? d.u : 0,
     };
     return draftHasContent(out) ? out : null;
@@ -400,6 +410,7 @@ function cleanObs(o) {
         pos: cleanPosList(o.pos), t, plays,
         arm: oneOf(o.arm, ["strong", "average", "weak"], ""), hands: oneOf(o.hands, ["sure", "ok", "shaky"], ""),
         hustle: oneOf(o.hustle, HUSTLE, ""), run, morale: cleanMorale(o.morale), makeup: cleanMakeup(o.makeup), note: typeof o.note === "string" ? o.note : "",
+        sess: o.sess === "bp" ? "bp" : "",
         u: typeof o.u === "number" && isFinite(o.u) && o.u > 0 ? o.u : 0,
     };
 }
@@ -417,6 +428,18 @@ function cleanPS(r) {
         out.likes = r.likes;
     if (r.bats === "L" || r.bats === "R" || r.bats === "")
         out.bats = r.bats;
+    if (typeof r.nm === "string")
+        out.nm = r.nm.trim().slice(0, 80);
+    if (r.tm && typeof r.tm === "object") {
+        const tm = {};
+        if (typeof r.tm.cur === "string")
+            tm.cur = r.tm.cur.trim().slice(0, 40);
+        if (Array.isArray(r.tm.hist)) {
+            tm.hist = r.tm.hist.filter((h) => h && typeof h.season === "string" && typeof h.team === "string").slice(0, 20).map((h) => ({ season: h.season.slice(0, 40), team: h.team.slice(0, 40) }));
+        }
+        if (tm.cur !== undefined || tm.hist)
+            out.tm = tm;
+    }
     if (Array.isArray(r.obs)) {
         const list = [];
         for (const o of r.obs) {
@@ -629,6 +652,8 @@ function eff(s, ps) {
         p: x.p !== undefined ? x.p : s.p,
         likes: x.likes !== undefined ? x.likes : "",
         bats: x.bats === "L" || x.bats === "R" ? x.bats : "",
+        nm: typeof x.nm === "string" ? x.nm : "",
+        tm: x.tm && typeof x.tm === "object" ? x.tm : null,
         obs: x.obs !== undefined ? x.obs : [],
         qs: x.qs !== undefined ? x.qs : s.q.map((text, i) => ({ id: "s" + i, text, done: false })),
         read: x.read ? x.read : null,
@@ -776,7 +801,7 @@ function sprayStats(plays) {
     let left = 0, lc = 0, center = 0, rc = 0, right = 0, ha = 0, hns = 0, total = 0;
     let inf = 0, gap = 0, long = 0, depthN = 0;
     let hard = 0, avg = 0, weak = 0, powerN = 0;
-    let hit = 0, s1 = 0, s2 = 0, s3 = 0, hr = 0, out = 0, efc = 0, err = 0, fc = 0, resultN = 0, unknown = 0;
+    let hit = 0, s1 = 0, s2 = 0, s3 = 0, hr = 0, out = 0, efc = 0, err = 0, fc = 0, k = 0, bb = 0, resultN = 0, unknown = 0;
     const kinds = {};
     for (const p of plays) {
         if (p.type !== "H")
@@ -813,6 +838,8 @@ function sprayStats(plays) {
         else if (p.result === "EFC") { efc += 1; resultN += 1; }
         else if (p.result === "Err") { err += 1; resultN += 1; }
         else if (p.result === "FC") { fc += 1; resultN += 1; }
+        else if (p.result === "K") { k += 1; resultN += 1; }
+        else if (p.result === "BB") { bb += 1; }
         else
             unknown += 1;
     }
@@ -820,9 +847,23 @@ function sprayStats(plays) {
     const hitsAll = hit + s1 + s2 + s3 + hr;
     const z = { HL: left, HLC: lc, HC: center, HRC: rc, HR: right };
     return { total, left, lc, center, rc, right, z, dirN, ha, hns, inf, gap, long, depthN, hard, avg, weak, powerN, kinds,
-        hit, s1, s2, s3, hr, hitsAll, out, efc, err, fc, resultN, unknown, hitRate: resultN > 0 ? hitsAll / resultN : null,
+        hit, s1, s2, s3, hr, hitsAll, out, efc, err, fc, k, bb, pa: resultN + bb, ab: resultN, resultN, unknown, hitRate: resultN > 0 ? hitsAll / resultN : null,
         note: sprayNote5(z, dirN, inf, gap, long, depthN) };
 }
+// v15 batting line from logged at-bats. K = at-bat, no hit. Walk = not an at-bat, counts in OBP. Error and FC are at-bats without a hit.
+function fmt3(x) { const t = x.toFixed(3); return t.replace(/^0/, ""); }
+function battingLine(s) {
+    if (!s.pa)
+        return "";
+    const ab = s.ab;
+    const parts = [s.hitsAll + " for " + ab];
+    if (ab > 0)
+        parts.push("AVG " + fmt3(s.hitsAll / ab));
+    if (s.pa > 0)
+        parts.push("OBP " + fmt3((s.hitsAll + s.bb) / s.pa));
+    return parts.join(" · ");
+}
+function seasonOf(date) { return date && date >= WINTER_START ? WINTER_SEASON : FALL_SEASON; }
 function sprayPct(part, whole) { return whole > 0 ? String(Math.round((part / whole) * 100)) + "%" : "—"; }
 function sprayCountLab(name, part, whole) {
     return name + " " + (whole > 0 ? Math.round((part / whole) * 100) + "% (" + part + ")" : "(" + part + ")");
@@ -940,6 +981,8 @@ function sprayChartHtml(plays, compact) {
             bits.push("3B " + s.s3);
         if (s.hr > 0)
             bits.push("HR " + s.hr);
+        if (s.k > 0)
+            bits.push("Struck out " + s.k);
         if (s.out > 0)
             bits.push("Out " + s.out);
         if (s.err > 0)
@@ -948,10 +991,15 @@ function sprayChartHtml(plays, compact) {
             bits.push("FC " + s.fc);
         if (s.efc > 0)
             bits.push("E-FC " + s.efc);
+        if (s.bb > 0)
+            bits.push("Walked " + s.bb);
         if (s.unknown > 0)
             bits.push("Result unknown " + s.unknown);
         if (s.hitRate !== null)
             bits.push("Hit rate " + Math.round(s.hitRate * 100) + "%");
+        const line = battingLine(s);
+        if (line)
+            bits.push(line);
         h += '<div class="spray-split">' + bits.join(" · ") + "</div>";
     }
     if (!compact || s.dirN >= 3)
@@ -1059,7 +1107,9 @@ function playerSummary(plays) {
         if (s.err) r.push("Error " + s.err);
         if (s.fc) r.push("FC " + s.fc);
         if (s.efc) r.push("E-FC " + s.efc);
-        lines.push("Results: " + r.join(", ") + " · hit rate " + pctOf(s.hitsAll, s.resultN) + "%.");
+        if (s.k) r.push("Struck out " + s.k);
+        if (s.bb) r.push("Walked " + s.bb);
+        lines.push("Results: " + r.join(", ") + " · hit rate " + pctOf(s.hitsAll, s.resultN) + "%" + (battingLine(s) ? " · " + battingLine(s) : "") + ".");
     }
     // Positioning
     const lean = sideLean(bip);

@@ -27,6 +27,39 @@ button,input,select,textarea{font:inherit;color:inherit}
 .tb{min-height:44px;min-width:72px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:15px;cursor:pointer;touch-action:manipulation}
 .tb.home{background:var(--navy);color:#fff;border-color:var(--navy)}
 .hero{border-radius:var(--r);overflow:hidden;margin:0 0 12px;aspect-ratio:4/3;background:var(--soft)}
+/* v15: compact header. The picture is about one third of its old width, with the title and version beside it. */
+.hero.mini{display:flex;align-items:center;gap:14px;aspect-ratio:auto;padding:8px 12px;background:var(--card);border:1px solid var(--line)}
+.hero.mini img{width:33%;max-width:230px;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:10px;flex:0 0 auto}
+.hero.mini .hero-txt{flex:1 1 auto;min-width:0}
+.hero.mini h1{margin:0;font-size:26px;line-height:1.15;color:var(--navy);font-weight:800}
+.hero.mini .ver{margin-top:4px;font-size:15px;font-weight:700;color:var(--accent)}
+@media (prefers-color-scheme:dark){.hero.mini h1{color:var(--text)}}
+@media (max-width:420px){.hero.mini h1{font-size:21px}.hero.mini .ver{font-size:13px}}
+.name-edit{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:0 0 10px}
+.name-edit .f{flex:2 1 180px}
+.teamhist{font-size:13px;color:var(--ter);margin-top:1px}
+.obs.tappable{cursor:pointer}
+.obs .editbtn .tap.editmain{background:var(--teal);border-color:var(--teal);color:#fff}
+.obs-hint{font-size:13px;color:var(--ter);margin:0 0 4px}
+/* v15b: one line per at-bat / play in History */
+.obs.tappable{cursor:default}
+.plist-plays{margin-top:6px;border-top:1px solid var(--line)}
+.playrow{display:flex;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid var(--line)}
+.playrow .pt{flex:1 1 auto;min-width:0;font-size:15px;overflow-wrap:anywhere;cursor:pointer;padding:6px 2px;min-height:32px}
+.playrow .pt .pn{color:var(--ter);font-weight:700;margin-right:4px}
+.playrow .pb{flex:0 0 auto;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:14px;cursor:pointer;touch-action:manipulation}
+.playrow .pb.edit{background:var(--teal);border-color:var(--teal);color:#fff}
+.playrow .pb.del{color:var(--warn)}
+.playrow .pb.del.ask{background:var(--warnbg);border-color:var(--warn)}
+.obs .smallctl{min-height:36px;padding:4px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:600;color:var(--sub);cursor:pointer}
+.obs .smallctl.ask{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.pe{border:2px solid var(--teal);border-radius:12px;padding:10px 12px;margin:8px 0 4px;background:var(--soft)}
+.pe .sub{margin:8px 0 4px}
+.pe .ttl{font-weight:800;font-size:16px;color:var(--navy)}
+@media (prefers-color-scheme:dark){.pe .ttl{color:var(--text)}}
+.res-row .tap.wide{flex:1 1 100%;max-width:100%}
+.res-row .tap,#play-editor .tap{overflow-wrap:normal;word-break:normal}
+.bp-tag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:9px;border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--sub)}
 .hero img{width:100%;height:100%;object-fit:cover;display:block}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:0 0 14px;min-width:0}
 h2{font-size:19px;margin:0 0 10px;color:var(--navy)}
@@ -172,6 +205,14 @@ var SEED = []; // Player list is NOT in the public code. It arrives from the syn
 var SEED_ASOF = "";
 const POS = ["P", "C", "1B", "2B", "3B", "SS", "SF", "LF", "LCF", "RCF", "RF"];
 const TEAMS = ["Bat Girls", "Gems", "Hurricanes", "Just4Fun", "Panthers", "Valkyries", "Subs"];
+// v15 (Dec 14, 2026): Winter 2027 D2 teams, plus D1 / D3 player labels for the Add a player list.
+const WINTER_TEAMS = ["Hurricanes", "Panthers", "Sassy Bats", "Sandlot Sisters", "Thunderbolts", "Wicked Witches"];
+const ADD_TEAMS = WINTER_TEAMS.concat(["D1 Player", "D3 Player", "Returning"]);
+const OPP_TEAMS = TEAMS.concat(WINTER_TEAMS.filter((t) => TEAMS.indexOf(t) < 0));
+const FALL_SEASON = "Fall 2026";
+const WINTER_SEASON = "Winter 2027";
+const WINTER_START = "2027-01-01";
+const APP_VERSION = "v15";
 const STATUS_LABEL = { need_scout: "Need to scout", rated: "Rated", not_in_plan: "Not in my plan", unrated: "Unrated" };
 const CC_HIT = ["Gr", "LD", "PF"];
 const CC_TH = ["GTh", "ETh"];
@@ -185,8 +226,8 @@ const H_ZONES = ["HL", "HLC", "HC", "HRC", "HR"];
 const H_DEPTH = ["HInf", "HGap", "HLong"];
 const H_POWER = ["HHard", "HAvg", "HWeak"];
 // v14: 1B / 2B / 3B / HRun (home run; shown as "HR") sit beside the generic Hit. "HRun" avoids clashing with the HR (hits right) direction key.
-const H_RESULT = ["Hit", "1B", "2B", "3B", "HRun", "Out", "Err", "FC", "EFC"]; // Err / FC split from legacy EFC (Dec 12, 2026); EFC still loads
-const H_RESULT_PICK = ["Hit", "1B", "2B", "3B", "HRun", "Out", "Err", "FC"];
+const H_RESULT = ["Hit", "1B", "2B", "3B", "HRun", "Out", "Err", "FC", "EFC", "K", "BB"]; // Err / FC split from legacy EFC (Dec 12, 2026); EFC still loads
+const H_RESULT_PICK = ["Hit", "1B", "2B", "3B", "HRun", "Out", "K", "BB", "Err", "FC"];
 const H_HITS = ["Hit", "1B", "2B", "3B", "HRun"];
 // v14: batted-ball (hit) type, optional: Grounder, Line drive, Fly ball, Pop fly.
 const H_KIND = ["Gr", "LD", "Fly", "PF"]; // "Fly" kept only so any entry that stored it still loads and displays
@@ -226,8 +267,8 @@ const LEGEND = [
 ];
 function recLabel(k) { return k === "none" ? "Neither" : k; }
 function hitDirLabel(k) { return k === "HNS" ? "Not Sure" : k; }
-function hitResultLabel(k) { return k === "EFC" ? "Error/FC" : k === "Err" ? "Error" : k === "FC" ? "FC" : k === "HRun" ? "Home run" : k; }
-function hitResultButton(k) { return k === "EFC" ? "Error/FC" : k === "Err" ? "Error" : k === "HRun" ? "HR" : k; }
+function hitResultLabel(k) { return k === "K" ? "Struck out" : k === "BB" ? "Walked" : k === "EFC" ? "Error/FC" : k === "Err" ? "Error" : k === "FC" ? "FC" : k === "HRun" ? "Home run" : k; }
+function hitResultButton(k) { return k === "K" ? "Struck Out" : k === "BB" ? "Walked" : k === "EFC" ? "Error/FC" : k === "Err" ? "Error" : k === "HRun" ? "HR" : k; }
 function hitKindLabel(k) { return k === "Gr" ? "Grounder" : k === "LD" ? "Line drive" : k === "Fly" ? "Fly ball" : k === "PF" ? "Pop fly" : k; }
 function isHitResult(k) { return H_HITS.indexOf(k) >= 0; }
 function hitZoneShort(k) { return k === "HL" ? "L" : k === "HLC" ? "LC" : k === "HC" ? "C" : k === "HRC" ? "RC" : k === "HR" ? "R" : ""; }
@@ -376,7 +417,7 @@ const TALLIES = [
     { k: "hs", label: "Hesitated / afraid of ball", good: false },
 ];
 const LS_KEY = "d2-scouting-app-v1";
-const PS_FIELDS = ["st", "g", "p", "likes", "qs", "read", "bats"];
+const PS_FIELDS = ["st", "g", "p", "likes", "qs", "read", "bats", "nm", "tm"];
 function rowId(name) { return "scout-" + name.replace(/[^a-zA-Z0-9]/g, "-"); }
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
 function today() { const d = new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
@@ -467,9 +508,10 @@ function cleanPlay(x) {
     }
     if (p.type === "H") {
         const dir = oneOf(p.dir, H_DIR, "");
-        if (!dir)
+        // v15: a strikeout or walk has no batted ball, so it may be logged with no direction.
+        if (!dir && !(p.result === "K" || p.result === "BB"))
             return null;
-        const out = { type: "H", dir: dir };
+        const out = { type: "H", dir: dir || "" };
         const depth = oneOf(p.depth, H_DEPTH, "");
         const power = oneOf(p.power, H_POWER, "");
         const result = oneOf(p.result, H_RESULT, "");
@@ -513,6 +555,7 @@ function cleanDraft(raw) {
         morale: cleanMorale(d.morale),
         makeup: cleanMakeup(d.makeup),
         note: typeof d.note === "string" ? d.note : "",
+        sess: d.sess === "bp" ? "bp" : "",
         u: typeof d.u === "number" && isFinite(d.u) && d.u > 0 ? d.u : 0,
     };
     return draftHasContent(out) ? out : null;
@@ -542,6 +585,7 @@ function cleanObs(o) {
         pos: cleanPosList(o.pos), t, plays,
         arm: oneOf(o.arm, ["strong", "average", "weak"], ""), hands: oneOf(o.hands, ["sure", "ok", "shaky"], ""),
         hustle: oneOf(o.hustle, HUSTLE, ""), run, morale: cleanMorale(o.morale), makeup: cleanMakeup(o.makeup), note: typeof o.note === "string" ? o.note : "",
+        sess: o.sess === "bp" ? "bp" : "",
         u: typeof o.u === "number" && isFinite(o.u) && o.u > 0 ? o.u : 0,
     };
 }
@@ -559,6 +603,18 @@ function cleanPS(r) {
         out.likes = r.likes;
     if (r.bats === "L" || r.bats === "R" || r.bats === "")
         out.bats = r.bats;
+    if (typeof r.nm === "string")
+        out.nm = r.nm.trim().slice(0, 80);
+    if (r.tm && typeof r.tm === "object") {
+        const tm = {};
+        if (typeof r.tm.cur === "string")
+            tm.cur = r.tm.cur.trim().slice(0, 40);
+        if (Array.isArray(r.tm.hist)) {
+            tm.hist = r.tm.hist.filter((h) => h && typeof h.season === "string" && typeof h.team === "string").slice(0, 20).map((h) => ({ season: h.season.slice(0, 40), team: h.team.slice(0, 40) }));
+        }
+        if (tm.cur !== undefined || tm.hist)
+            out.tm = tm;
+    }
     if (Array.isArray(r.obs)) {
         const list = [];
         for (const o of r.obs) {
@@ -771,6 +827,8 @@ function eff(s, ps) {
         p: x.p !== undefined ? x.p : s.p,
         likes: x.likes !== undefined ? x.likes : "",
         bats: x.bats === "L" || x.bats === "R" ? x.bats : "",
+        nm: typeof x.nm === "string" ? x.nm : "",
+        tm: x.tm && typeof x.tm === "object" ? x.tm : null,
         obs: x.obs !== undefined ? x.obs : [],
         qs: x.qs !== undefined ? x.qs : s.q.map((text, i) => ({ id: "s" + i, text, done: false })),
         read: x.read ? x.read : null,
@@ -918,7 +976,7 @@ function sprayStats(plays) {
     let left = 0, lc = 0, center = 0, rc = 0, right = 0, ha = 0, hns = 0, total = 0;
     let inf = 0, gap = 0, long = 0, depthN = 0;
     let hard = 0, avg = 0, weak = 0, powerN = 0;
-    let hit = 0, s1 = 0, s2 = 0, s3 = 0, hr = 0, out = 0, efc = 0, err = 0, fc = 0, resultN = 0, unknown = 0;
+    let hit = 0, s1 = 0, s2 = 0, s3 = 0, hr = 0, out = 0, efc = 0, err = 0, fc = 0, k = 0, bb = 0, resultN = 0, unknown = 0;
     const kinds = {};
     for (const p of plays) {
         if (p.type !== "H")
@@ -955,6 +1013,8 @@ function sprayStats(plays) {
         else if (p.result === "EFC") { efc += 1; resultN += 1; }
         else if (p.result === "Err") { err += 1; resultN += 1; }
         else if (p.result === "FC") { fc += 1; resultN += 1; }
+        else if (p.result === "K") { k += 1; resultN += 1; }
+        else if (p.result === "BB") { bb += 1; }
         else
             unknown += 1;
     }
@@ -962,9 +1022,23 @@ function sprayStats(plays) {
     const hitsAll = hit + s1 + s2 + s3 + hr;
     const z = { HL: left, HLC: lc, HC: center, HRC: rc, HR: right };
     return { total, left, lc, center, rc, right, z, dirN, ha, hns, inf, gap, long, depthN, hard, avg, weak, powerN, kinds,
-        hit, s1, s2, s3, hr, hitsAll, out, efc, err, fc, resultN, unknown, hitRate: resultN > 0 ? hitsAll / resultN : null,
+        hit, s1, s2, s3, hr, hitsAll, out, efc, err, fc, k, bb, pa: resultN + bb, ab: resultN, resultN, unknown, hitRate: resultN > 0 ? hitsAll / resultN : null,
         note: sprayNote5(z, dirN, inf, gap, long, depthN) };
 }
+// v15 batting line from logged at-bats. K = at-bat, no hit. Walk = not an at-bat, counts in OBP. Error and FC are at-bats without a hit.
+function fmt3(x) { const t = x.toFixed(3); return t.replace(/^0/, ""); }
+function battingLine(s) {
+    if (!s.pa)
+        return "";
+    const ab = s.ab;
+    const parts = [s.hitsAll + " for " + ab];
+    if (ab > 0)
+        parts.push("AVG " + fmt3(s.hitsAll / ab));
+    if (s.pa > 0)
+        parts.push("OBP " + fmt3((s.hitsAll + s.bb) / s.pa));
+    return parts.join(" · ");
+}
+function seasonOf(date) { return date && date >= WINTER_START ? WINTER_SEASON : FALL_SEASON; }
 function sprayPct(part, whole) { return whole > 0 ? String(Math.round((part / whole) * 100)) + "%" : "—"; }
 function sprayCountLab(name, part, whole) {
     return name + " " + (whole > 0 ? Math.round((part / whole) * 100) + "% (" + part + ")" : "(" + part + ")");
@@ -1082,6 +1156,8 @@ function sprayChartHtml(plays, compact) {
             bits.push("3B " + s.s3);
         if (s.hr > 0)
             bits.push("HR " + s.hr);
+        if (s.k > 0)
+            bits.push("Struck out " + s.k);
         if (s.out > 0)
             bits.push("Out " + s.out);
         if (s.err > 0)
@@ -1090,10 +1166,15 @@ function sprayChartHtml(plays, compact) {
             bits.push("FC " + s.fc);
         if (s.efc > 0)
             bits.push("E-FC " + s.efc);
+        if (s.bb > 0)
+            bits.push("Walked " + s.bb);
         if (s.unknown > 0)
             bits.push("Result unknown " + s.unknown);
         if (s.hitRate !== null)
             bits.push("Hit rate " + Math.round(s.hitRate * 100) + "%");
+        const line = battingLine(s);
+        if (line)
+            bits.push(line);
         h += '<div class="spray-split">' + bits.join(" · ") + "</div>";
     }
     if (!compact || s.dirN >= 3)
@@ -1201,7 +1282,9 @@ function playerSummary(plays) {
         if (s.err) r.push("Error " + s.err);
         if (s.fc) r.push("FC " + s.fc);
         if (s.efc) r.push("E-FC " + s.efc);
-        lines.push("Results: " + r.join(", ") + " · hit rate " + pctOf(s.hitsAll, s.resultN) + "%.");
+        if (s.k) r.push("Struck out " + s.k);
+        if (s.bb) r.push("Walked " + s.bb);
+        lines.push("Results: " + r.join(", ") + " · hit rate " + pctOf(s.hitsAll, s.resultN) + "%" + (battingLine(s) ? " · " + battingLine(s) : "") + ".");
     }
     // Positioning
     const lean = sideLean(bip);
@@ -1526,8 +1609,29 @@ var UI = { view: "home", tab: "all", q: "", teamF: "all", sortBy: "team", showAl
 var pendingRender = false;
 var msgTimer = null;
 
+// v15: p.n stays the stable key (observations, drafts and sync are stored under it). p.dn is the name shown, which can be edited.
+// p.t is the current team: a synced team override (tm.cur) if set, otherwise the seeded / added team. p.fall is the Fall 2026 team.
+function decorate(p) {
+  var ps = S.ps[p.n] || {};
+  var base = p.t || "Returning";
+  var tm = ps.tm && typeof ps.tm === "object" ? ps.tm : null;
+  var cur = tm && tm.cur ? tm.cur : base;
+  var fall = "";
+  if (tm && Array.isArray(tm.hist)) tm.hist.forEach(function (h) { if (h.season === FALL_SEASON) fall = h.team; });
+  if (!fall && typeof p.ft === "string" && p.ft) fall = p.ft; // seed can carry the Fall 2026 team
+  if (!fall) fall = base;
+  var dn = typeof ps.nm === "string" && ps.nm.trim() ? ps.nm.trim() : p.n;
+  return Object.assign({}, p, { t: cur, base: base, fall: fall, dn: dn, renamed: dn !== p.n });
+}
+function firstNameOf(n) { return String(n || "").trim().split(/\s+/)[0].toLowerCase(); }
 function players() {
-  return SEED.concat(S.added.map(function (a) { return { n: a.n, t: a.t || "Returning", st: "unrated", g: "", p: [], q: [], sn: "", stat: "" }; }));
+  return SEED.concat(S.added.map(function (a) { return { n: a.n, t: a.t || "Returning", st: "unrated", g: "", p: [], q: [], sn: "", stat: "" }; })).map(decorate);
+}
+function teamHistText(p) {
+  var parts = [];
+  if (p.fall && p.fall !== p.t) parts.push(FALL_SEASON + ": " + p.fall);
+  if (p.renamed) parts.push("listed as " + p.n);
+  return parts.join(" · ");
 }
 function effOf(p) { return eff(p, S.ps[p.n]); }
 function findPlayer(n) { var l = players(); for (var i = 0; i < l.length; i++) if (l[i].n === n) return l[i]; return null; }
@@ -1648,18 +1752,18 @@ function homeView() {
     html += '<div class="prow open" id="' + rowId(openP.n) + '">' + detailHtml(openP, effs[openP.n]) + "</div></div>";
     return html;
   }
-  html += '<div class="hero" id="home-top"><img src="hero.jpg" alt="Retro girl detective peering through a magnifying glass"></div>';
+  html += '<div class="hero mini" id="home-top"><img src="hero.jpg" alt="Retro girl detective peering through a magnifying glass"><div class="hero-txt"><h1>D2 Scouting App</h1><div class="ver">' + esc(APP_VERSION + " · Winter 2027 · updated Dec 14, 2026") + "</div></div></div>";
   html += syncLine();
   if (!SEED.length && !S.added.length) {
     html += '<div class="card"><h2>Welcome</h2><div class="sub" style="margin-bottom:10px">The player list loads after you set up sync. Open your setup link, or tap Settings and paste your key.</div>' + '<div class="row">' + tap("Open Settings", "settings", { primary: true, basis: 200 }) + "</div></div>";
   }
   // Recents: players with an unsaved draft on this device, by team then first name.
-  var recents = list.filter(function (p) { return draftHasContent(S.drafts[p.n]); }).sort(function (a, b) { return a.t.localeCompare(b.t) || a.n.localeCompare(b.n); });
+  var recents = list.filter(function (p) { return draftHasContent(S.drafts[p.n]); }).sort(function (a, b) { return firstNameOf(a.dn).localeCompare(firstNameOf(b.dn)) || a.dn.localeCompare(b.dn); }); // v15: alphabetical by first name
   if (recents.length) {
     html += '<div class="card"><h2>Recents</h2><div class="row">';
     recents.forEach(function (p) {
       var d = S.drafts[p.n]; var n = d.plays.length;
-      html += '<button type="button" class="recent" data-act="openRecent" data-n="' + esc(p.n) + '"><div class="pname">' + esc(p.n) + '</div><div class="sub">' + esc(p.t + " · " + n + " play" + (n === 1 ? "" : "s") + (d.date ? " · " + d.date : "")) + "</div></button>";
+      html += '<button type="button" class="recent" data-act="openRecent" data-n="' + esc(p.n) + '"><div class="pname">' + esc(p.dn) + '</div><div class="sub">' + esc(p.t + " · " + n + " play" + (n === 1 ? "" : "s") + (d.date ? " · " + d.date : "")) + "</div></button>";
     });
     html += "</div></div>";
   }
@@ -1685,7 +1789,7 @@ function homeView() {
   html += '<div id="plist" style="margin-top:10px">' + listHtml(list, effs) + "</div></div>";
   // Add a player
   html += '<div class="card"><h2>Add a player</h2><div class="row" style="align-items:flex-end"><div class="f" style="flex:2 1 150px"><label class="fld" for="addName">Name (returning or new player)</label><input type="text" id="addName" data-in="addName" placeholder="First Last" value="' + esc(UI.addName) + '"></div>' +
-    '<div class="f"><label class="fld" for="addTeam">Current team</label><select id="addTeam" data-in="addTeam"><option value="">Returning / none</option>' + TEAMS.map(function (t) { return '<option value="' + esc(t) + '"' + (UI.addTeam === t ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div>" + tap("Add player", "addPlayer", { basis: 140 }) + "</div>" + (UI.addMsg ? '<div class="sub" style="margin-top:8px">' + esc(UI.addMsg) + "</div>" : "") + "</div>";
+    '<div class="f"><label class="fld" for="addTeam">Current team</label><select id="addTeam" data-in="addTeam"><option value="">Returning / none</option>' + ADD_TEAMS.map(function (t) { return '<option value="' + esc(t) + '"' + (UI.addTeam === t ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div>" + tap("Add player", "addPlayer", { basis: 140 }) + "</div>" + (UI.addMsg ? '<div class="sub" style="margin-top:8px">' + esc(UI.addMsg) + "</div>" : "") + "</div>";
   // Legend
   html += '<div class="card"><h2>Legend</h2><div class="sub" style="margin-bottom:10px">Plays are grouped under Hitting, Fielding, Throwing, Baserunning, Pitching, Makeup and Notes. Buttons show a plain name with the short code underneath. Tap Clean catch (CC) or Error (E) and follow the steps; Done saves early. Good stop, Smart play, Good throw and Good baserunning log in one tap. Hitting: direction, then depth, then power, then result; Done saves early. Use This game for a dated log, or General note (no date) to update your Overall read — that is not a counted at-bat. When she pitched, open Pitching for walks (BB) and strikeouts (K); counts are kept even if P is later unmarked. Arm, speed, hustle and morale can be set on a game or on the Overall read. Unsaved game entries stay until you tap Save observation. Tap Edit on a saved observation to change it.</div><div class="legend">' +
     LEGEND.map(function (x) { return "<div><b>" + esc(x[0]) + '</b> — <span class="sub">' + esc(x[1]) + "</span></div>"; }).join("") + "</div></div>";
@@ -1701,13 +1805,13 @@ function filteredList(list, effs) {
     if (UI.tab === "unrated" && st !== "unrated") return false;
     if (UI.tab === "drafts" && !draftHasContent(S.drafts[p.n])) return false;
     if (UI.teamF !== "all" && p.t !== UI.teamF) return false;
-    if (q && p.n.toLowerCase().indexOf(q) < 0) return false;
+    if (q && p.n.toLowerCase().indexOf(q) < 0 && (p.dn || "").toLowerCase().indexOf(q) < 0) return false;
     return true;
   });
   var order = { need_scout: 0, rated: 1, unrated: 2, not_in_plan: 3 };
   out.sort(function (a, b) {
     if (UI.tab === "all") { var d = order[effs[a.n].st] - order[effs[b.n].st]; if (d) return d; }
-    if (UI.sortBy === "name") return a.n.localeCompare(b.n);
+    if (UI.sortBy === "name") return a.dn.localeCompare(b.dn);
     return a.t.localeCompare(b.t) || a.n.localeCompare(b.n);
   });
   if (UI.open && !out.some(function (p) { return p.n === UI.open; })) { var ex = findPlayer(UI.open); if (ex) out.unshift(ex); }
@@ -1715,7 +1819,7 @@ function filteredList(list, effs) {
 }
 // Bats (Dec 8, 2026): optional per-player L / R, blank by default. Shown next to her name only when set.
 function batsPickerHtml(n, e) {
-  return '<div class="bats-pick"><span class="fld" style="margin:0">Bats</span><div class="row">' + [["L", "L (lefty)"], ["R", "R (righty)"]].map(function (b) {
+  return '<div class="bats-pick"><span class="fld" style="margin:0">Bats</span><div class="row">' + [["R", "R (righty)"], ["L", "L (lefty)"]].map(function (b) {
     return tap(b[1], "bats", { n: n, v: b[0], small: true, on: e.bats === b[0], basis: 110 });
   }).join("") + "</div>" + '<span class="ter">' + esc(e.bats ? "Tap again to clear" : "Optional") + "</span></div>";
 }
@@ -1730,8 +1834,9 @@ function listHtml(list, effs) {
     var e = effs[p.n];
     var badge = draftBadge(S.drafts[p.n]);
     html += '<div class="prow" id="' + rowId(p.n) + '"><button type="button" class="pbtn" data-act="open" data-n="' + esc(p.n) + '">' +
-      '<div class="pmeta"><span class="pname">' + esc(p.n) + batsTagHtml(e) + '</span><span class="sub">' + esc(STATUS_LABEL[e.st] + (e.obs.length ? " · " + e.obs.length + " logged" : "")) + "</span></div>" +
+      '<div class="pmeta"><span class="pname">' + esc(p.dn) + batsTagHtml(e) + '</span><span class="sub">' + esc(STATUS_LABEL[e.st] + (e.obs.length ? " · " + e.obs.length + " logged" : "")) + "</span></div>" +
       '<div class="sub" style="font-size:15px;margin-top:2px;overflow-wrap:anywhere">' + esc(p.t + " · " + (e.p.length ? e.p.join(", ") : "no positions yet") + " · " + (e.g ? "Grade " + e.g : "no grade")) + "</div>" +
+      (teamHistText(p) ? '<div class="teamhist">' + esc(teamHistText(p)) + "</div>" : "") +
       (badge ? '<div class="badge">' + esc(badge) + "</div>" : "") +
       '<div class="ter" style="margin-top:2px">' + esc(p.stat ? "AVG/OBP/SLG " + p.stat : "No book stats") + "</div></button>" +
       "</div>";
@@ -1784,7 +1889,7 @@ function iconHtml(id) {
 function jumpChips(n, cur) {
   var h = '<div class="row jump" style="margin-bottom:12px">';
   // Dec 8, 2026: Log a game is leftmost; the others keep their relative order.
-  h += '<button type="button" class="chip' + (cur === "log" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="log">' + iconHtml("log") + "<span>Log a game</span></button>";
+  h += '<button type="button" class="chip' + (cur === "log" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="log">' + iconHtml("log") + "<span>Log Game/Batting Practice</span></button>";
   if (canSeeRead()) h += '<button type="button" class="chip' + (cur === "overview" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="overview">' + iconHtml("overview") + "<span>Overall read</span></button>";
   h += '<button type="button" class="chip' + (cur === "history" ? " on" : "") + '" data-act="panel" data-n="' + esc(n) + '" data-v="history">' + iconHtml("history") + "<span>History</span></button>";
   return h + "</div>";
@@ -1893,13 +1998,56 @@ function hittingHistoryLine(plays) {
   });
   return parts.join(", ");
 }
-function historyCard(n, e, ed) {
+// v15b: edit ONE play inside a logged observation.
+function peTap(label, field, v, on, sub, basis) {
+  return '<button type="button" class="tap sm' + (on ? " on" : "") + '" style="--b:' + (basis || 70) + 'px" data-act="peSet" data-v="' + esc(field + "|" + v) + '">' + esc(label) + (sub ? '<span class="big">' + esc(sub) + "</span>" : "") + "</button>";
+}
+function playEditorHtml(n, orig, i) {
+  var d = UI.playEdit.play;
+  var h = '<div class="pe" id="play-editor"><div class="ttl">Editing play ' + (i + 1) + ": " + esc(playLabel(orig)) + "</div>";
+  if (d.type === "H") {
+    var nc = d.result === "K" || d.result === "BB";
+    h += '<div class="sub">Direction</div><div class="row dir5">' + [["L", "HL", "Left"], ["LC", "HLC", "L-ctr"], ["C", "HC", "Center"], ["RC", "HRC", "R-ctr"], ["R", "HR", "Right"]].map(function (x) { return peTap(x[0], "dir", x[1], d.dir === x[1], x[2], 50); }).join("") + "</div>";
+    h += '<div class="row" style="margin-top:6px">' + peTap("All fields", "dir", "HA", d.dir === "HA", "HA", 110) + peTap("Not Sure", "dir", "HNS", d.dir === "HNS", "direction not known", 150) + "</div>";
+    h += '<div class="sub">Depth</div><div class="row">' + H_DEPTH.map(function (k) { return peTap(hitDepthLabel(k), "depth", k, d.depth === k, k, 90); }).join("") + "</div>";
+    h += '<div class="sub">Power</div><div class="row">' + H_POWER.map(function (k) { return peTap(hitPowerLabel(k), "power", k, d.power === k, k, 90); }).join("") + "</div>";
+    h += '<div class="sub">Hit type</div><div class="row kindrow">' + H_KIND_PICK.map(function (k) { return peTap(k, "kind", k, d.kind === k, hitKindLabel(k), 70); }).join("") + (d.kind === "Fly" ? peTap("Fly", "kind", "Fly", true, "Fly ball", 70) : "") + "</div>";
+    h += '<div class="sub">Result</div><div class="row res-row">' + H_RESULT_PICK.map(function (k) { return peTap(hitResultButton(k), "result", k, d.result === k, k === "HRun" ? "Home run" : k === "Hit" ? "type not noted" : k === "1B" ? "Single" : k === "2B" ? "Double" : k === "3B" ? "Triple" : k === "K" ? "no hit" : k === "BB" ? "not an at-bat" : k === "Err" ? "Reached on error" : k === "FC" ? "Fielder's choice" : "", k === "Hit" ? 96 : k === "K" ? 130 : k === "BB" || k === "Err" ? 100 : 60); }).join("") + "</div>";
+    if (d.result === "EFC") h += '<div class="ter">This at-bat is saved as Error/FC (older entry). Pick Error or FC to split it.</div>';
+    if (!nc && !d.dir) h += '<div class="ter" style="color:var(--warn)">Pick a direction (or Struck Out / Walked) before saving.</div>';
+  } else if (d.type === "CC") {
+    h += '<div class="sub">How was it hit?</div><div class="row">' + CC_HIT.map(function (k) { return peTap(k, "hit", k, d.hit === k, "", 70); }).join("") + "</div>";
+    h += '<div class="sub">Throw</div><div class="row">' + CC_TH.map(function (k) { return peTap(k, "throw", k, d.throw === k, "", 70); }).join("") + "</div>";
+  } else if (d.type === "E") {
+    h += '<div class="sub">What kind?</div><div class="row">' + E_WHAT.map(function (k) { return peTap(recLabel(k), "what", k, d.what === k, "", 80); }).join("") + "</div>";
+    h += '<div class="sub">Recovery</div><div class="row">' + E_REC.map(function (k) { return peTap(recLabel(k), "rec", k, d.rec === k, "", 80); }).join("") + "</div>";
+  } else {
+    h += '<div class="sub">Change this play to</div><div class="row">' + SINGLES.concat(PITCH).map(function (k) { return peTap(recLabel(k), "type", k, d.type === k, "", 70); }).join("") + "</div>";
+  }
+  h += '<div class="row" style="margin-top:10px"><button type="button" class="tap pri" data-act="playSave" data-n="' + esc(n) + '">Save this play</button><button type="button" class="tap" data-act="playCancel">Cancel</button></div>';
+  return h + "</div>";
+}
+function findObs(n, id) {
+  var p = S.ps[n] || {};
+  var list = p.obs || [];
+  for (var j = 0; j < list.length; j++) if (list[j].id === id) return list[j];
+  return null;
+}
+function replaceObs(n, id, fn) {
+  var p = S.ps[n] || {};
+  var list = (p.obs || []).map(function (o) { return o.id === id ? Object.assign({}, fn(o), { id: o.id, scout: o.scout, u: Math.max(Date.now(), (o.u || 0) + 1) }) : o; });
+  S.ps = Object.assign({}, S.ps); S.ps[n] = Object.assign({}, p, { obs: list });
+  persist();
+}
+function historyCard(n, e, ed, pl0) {
   var h = '<div class="card" id="history"><h2 class="with-ico">' + iconHtml("history") + 'History</h2>';
   if (!e.obs.length) h += '<div class="sub">No games logged yet.</div>';
-  else e.obs.slice().reverse().forEach(function (o) {
+  else h += '<div class="obs-hint">Each at-bat or play is on its own line. Tap it (or its ✎ Edit button) to change just that one.</div>';
+  if (e.obs.length) e.obs.slice().reverse().forEach(function (o) {
     var c = tallyPlays(o.plays);
-    h += '<div class="obs">';
-    h += '<div class="h" style="margin:0">' + esc(fmtDateNice(o.date) + (o.opp ? " vs " + o.opp : "") + (o.pos.length ? " · " + o.pos.join(", ") : "") + (!isJulia(o.scout) ? " · by " + o.scout : "")) + "</div>";
+    var obsTeam = seasonOf(o.date) === FALL_SEASON && pl0 ? pl0.fall : "";
+    h += '<div class="obs" data-obs="' + esc(o.id) + '" data-n="' + esc(n) + '">';
+    h += '<div class="h" style="margin:0">' + esc(seasonOf(o.date) + (obsTeam ? " · " + obsTeam : "") + " · " + fmtDateNice(o.date) + (o.opp ? " vs " + o.opp : "") + (o.pos.length ? " · " + o.pos.join(", ") : "") + (!isJulia(o.scout) ? " · by " + o.scout : "")) + (o.sess === "bp" ? '<span class="bp-tag">Batting practice</span>' : "") + "</div>";
     var hit = hittingHistoryLine(o.plays); if (hit) h += '<div class="sub">Hitting: ' + esc(hit) + "</div>";
     var fld = fieldingLine(c); if (fld) h += '<div class="sub">Fielding: ' + esc(fld) + "</div>";
     var thr = throwingLine(c, o.arm); if (thr) h += '<div class="sub">Throwing: ' + esc(thr) + "</div>";
@@ -1911,11 +2059,24 @@ function historyCard(n, e, ed) {
     if (o.hustle) mk.push(hustleLabel(o.hustle) + " hustle");
     if (mk.length) h += '<div class="sub">Makeup: ' + esc(mk.join(" · ")) + "</div>";
     if (o.note) h += '<div class="ter" style="margin-top:4px">Notes: ' + esc(o.note) + "</div>";
-    if (o.plays.length) groupPlaysByDate(o.plays, o.date).forEach(function (g) { h += '<div class="ter" style="margin-top:2px;overflow-wrap:anywhere">' + esc((g.date !== "No date" && g.date !== o.date ? g.date + ": " : "") + g.plays.map(playLabel).join("  |  ")) + "</div>"; });
+    if (o.plays.length) {
+      h += '<div class="plist-plays">';
+      o.plays.forEach(function (pl, i) {
+        var key = o.id + ":" + i;
+        var pd = playDateOf(pl, o.date);
+        h += '<div class="playrow" data-obs="' + esc(o.id) + '" data-i="' + i + '">';
+        h += '<div class="pt" data-act="playEdit" data-n="' + esc(n) + '" data-v="' + esc(key) + '"><span class="pn">' + (i + 1) + '.</span>' + esc(playLabel(pl) + (pd && pd !== o.date ? " · " + pd : "")) + "</div>";
+        h += '<button type="button" class="pb edit" data-act="playEdit" data-n="' + esc(n) + '" data-v="' + esc(key) + '" aria-label="Edit play ' + (i + 1) + '">✎ Edit</button>';
+        h += '<button type="button" class="pb del' + (UI.playDel === key ? " ask" : "") + '" data-act="playDel" data-n="' + esc(n) + '" data-v="' + esc(key) + '">' + (UI.playDel === key ? "Tap again to delete" : "Delete") + "</button>";
+        h += "</div>";
+        if (UI.playEdit && UI.playEdit.name === n && UI.playEdit.id === o.id && UI.playEdit.i === i) h += playEditorHtml(n, pl, i);
+      });
+      h += "</div>";
+    }
     h += sprayChartHtml(o.plays, true);
     if (legacyText(o.t)) h += '<div class="ter">' + esc(legacyText(o.t)) + "</div>";
     var editingIt = ed && ed.id === o.id;
-    h += '<div class="row editbtn" style="margin-top:6px">' + tap(editingIt ? "Editing…" : "✎ Edit", "edit", { n: n, v: o.id, small: true, on: editingIt, basis: 120 }) + tap(UI.delId === o.id ? "Tap again to delete" : "Delete", "del", { n: n, v: o.id, small: true, basis: 160 }) + "</div>";
+    h += '<div class="row editbtn" style="margin-top:6px">' + '<span class="editmain-wrap" style="display:contents">' + '<button type="button" class="smallctl" data-act="edit" data-n="' + esc(n) + '" data-v="' + esc(o.id) + '">' + (editingIt ? "Editing…" : "Edit whole entry (date, notes…)") + "</button></span>" + '<button type="button" class="smallctl' + (UI.delId === o.id ? " ask" : "") + '" data-act="del" data-n="' + esc(n) + '" data-v="' + esc(o.id) + '">' + (UI.delId === o.id ? "Tap again to delete entry" : "Delete entry") + "</button>"  + "</div>";
     h += "</div>";
   });
   return h + "</div>";
@@ -1960,7 +2121,8 @@ function logFormHtml(n, p, e, draft, has, multi, ed) {
   }
   if (general) return h + readFormHtml(n, e, mode) + "</div>";
   h += '<div class="row" style="align-items:flex-end;margin-bottom:10px"><div class="f"><label class="fld">Game date</label><input type="date" data-in="date" data-n="' + esc(n) + '" value="' + esc(draft.date) + '"></div>' +
-    '<div class="f"><label class="fld">Opponent (optional)</label><select data-in="opp" data-n="' + esc(n) + '"><option value="">Not set</option>' + TEAMS.map(function (t) { return '<option value="' + esc(t) + '"' + (draft.opp === t ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div></div>";
+    '<div class="f"><label class="fld">Opponent (optional)</label><select data-in="opp" data-n="' + esc(n) + '"><option value="">Not set</option>' + OPP_TEAMS.map(function (t) { return '<option value="' + esc(t) + '"' + (draft.opp === t ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div></div>";
+  h += '<div class="h">Game or batting practice</div><div class="row" style="margin-bottom:6px">' + tap("Game", "sess", { n: n, v: "game", small: true, on: draft.sess !== "bp", basis: 110 }) + tap("Batting practice", "sess", { n: n, v: "bp", small: true, on: draft.sess === "bp", basis: 150 }) + "</div>";
   h += '<div class="h">Positions that day</div><div class="row">' + POS.map(function (x) { return tap(x, "dpos", { n: n, v: x, small: true, on: draft.pos.indexOf(x) >= 0, basis: 64 }); }).join("") + "</div>";
   h += "</div>";
   if (draft.plays.length) {
@@ -1971,6 +2133,7 @@ function logFormHtml(n, p, e, draft, has, multi, ed) {
     h += '<div class="row" style="margin-top:8px">' + tap("Undo last play", "undo", { n: n, small: true, basis: 160 }) + "</div></div>";
   }
   var hitInner = "";
+  hitInner += '<div class="sub" style="margin-bottom:6px">No contact</div><div class="row" style="margin-bottom:10px">' + tap("Struck Out", "hitNoContact", { n: n, v: "K", sub: "K · at-bat, no hit", basis: 130 }) + tap("Walked", "hitNoContact", { n: n, v: "BB", sub: "BB · not an at-bat", basis: 130 }) + "</div>";
   hitInner += '<div class="hint">Log every at-bat with contact, including outs. Direction (L, LC, C, RC, R), then depth (Infield, Gap = front half of the outfield, Long = back half), then power, then hit type and result. Done saves early.</div>';
   if (!hitSeq) {
     hitInner += '<div class="sub" style="margin-bottom:6px">Direction</div>' + dirButtons(n, "hitStart");
@@ -1983,7 +2146,7 @@ function logFormHtml(n, p, e, draft, has, multi, ed) {
   } else {
     hitInner += '<div class="step"><div style="font-size:15px;font-weight:700;margin-bottom:8px">' + esc(hitDirLabel(hitSeq.dir) + " · " + hitSeq.depth + " · " + hitSeq.power + ": hit type (optional), then result. Or tap Done to stop here.") + '</div>' +
       '<div class="sub" style="margin-bottom:6px">Hit type</div><div class="row kindrow">' + H_KIND_PICK.map(function (k) { return tap(k, "hitKind", { n: n, v: k, sub: hitKindLabel(k), on: hitSeq.kind === k, small: true, basis: 70 }); }).join("") + "</div>" +
-      '<div class="sub" style="margin:10px 0 6px">Result</div><div class="row">' + H_RESULT_PICK.map(function (k) { return tap(hitResultButton(k), "hitResult", { n: n, v: k, sub: k === "HRun" ? "Home run" : k === "Hit" ? "type not noted" : k === "1B" ? "Single" : k === "2B" ? "Double" : k === "3B" ? "Triple" : k === "Err" ? "Reached on error" : k === "FC" ? "Fielder's choice" : "", basis: k === "Hit" ? 96 : k === "Err" || k === "FC" ? 120 : 60 }); }).join("") + "</div>" +
+      '<div class="sub" style="margin:10px 0 6px">Result</div><div class="row">' + H_RESULT_PICK.map(function (k) { return tap(hitResultButton(k), "hitResult", { n: n, v: k, sub: k === "HRun" ? "Home run" : k === "Hit" ? "type not noted" : k === "1B" ? "Single" : k === "2B" ? "Double" : k === "3B" ? "Triple" : k === "K" ? "no hit" : k === "BB" ? "not an at-bat" : k === "Err" ? "Reached on error" : k === "FC" ? "Fielder's choice" : "", basis: k === "Hit" ? 96 : k === "Err" || k === "FC" ? 120 : k === "K" ? 130 : 60 }); }).join("") + "</div>" +
       '<div class="row" style="margin-top:8px">' + tap("Back", "hitBack", { small: true, basis: 80 }) + tap("Done", "hitDone", { n: n, small: true, primary: true, basis: 80 }) + tap("Cancel", "hitCancel", { small: true, basis: 80 }) + "</div></div>";
   }
   h += sectionHtml("hitting", "Hitting", hitInner, !!hitSeq);
@@ -2068,16 +2231,17 @@ function detailHtml(p, e) {
   var h = '<div style="padding:4px 0 18px">';
   if (p.sn) h += '<div class="sub" style="margin-bottom:6px">Earlier note: ' + esc(p.sn) + "</div>";
   h += pinHtml(p, e, n, panel, ed, draft, has);
-  if (draftHasContent(S.drafts[p.n]) && !ed) h += '<div class="badge" style="margin-bottom:8px">Unsaved draft — open Log a game to finish it</div>';
+  if (draftHasContent(S.drafts[p.n]) && !ed) h += '<div class="badge" style="margin-bottom:8px">Unsaved draft — open Log Game/Batting Practice to finish it</div>';
   var chipCur = panel === "log" ? ((UI.logKind === "read" && !ed) ? "overview" : "log") : (UI.jumpTo === "history" ? "history" : "overview");
   h += jumpChips(n, chipCur);
   h += playerSummaryCard(n, e, panel);
   h += batsPickerHtml(n, e);
+  h += nameEditorHtml(p);
   if (panel === "log") h += logFormHtml(n, p, e, draft, has, multi, ed);
   else {
     if (canSeeRead()) h += overallReadCard(n, e);
     h += summaryCard(n, e, sm);
-    h += historyCard(n, e, ed);
+    h += historyCard(n, e, ed, p);
     h += profileCard(n, e, sm);
   }
   return h + "</div>";
@@ -2086,8 +2250,9 @@ function detailHtml(p, e) {
 function pinHtml(p, e, n, panel, ed, draft, has) {
   var general = UI.logKind === "read" && canSeeRead() && !ed;
   var mode = panel === "log" ? saveModeOf(ed, general) : "";
-  var h = '<div class="player-pin"><div class="pin-main"><div class="pname pin-name">' + esc(p.n) + batsTagHtml(e) + "</div>";
+  var h = '<div class="player-pin"><div class="pin-main"><div class="pname pin-name">' + esc(p.dn) + batsTagHtml(e) + "</div>";
   h += '<div class="meta">' + esc(p.t + " · " + (e.p.length ? e.p.join(", ") : "no positions yet") + (e.g ? " · Grade " + e.g : "") + " · " + STATUS_LABEL[e.st] + (e.obs.length ? " · " + e.obs.length + " logged" : "")) + "</div>";
+  if (teamHistText(p)) h += '<div class="pin-stat teamhist">' + esc(teamHistText(p)) + "</div>";
   if (p.stat) h += '<div class="pin-stat">' + esc("AVG/OBP/SLG " + p.stat) + "</div>";
   h += '</div><div class="pin-actions">';
   if (UI.msg && UI.msgWhere === n) h += '<span class="pin-flash msg" style="margin:0">✓ ' + esc(UI.msg) + "</span>";
@@ -2101,6 +2266,14 @@ function pinHtml(p, e, n, panel, ed, draft, has) {
   h += "</div>";
   if (ed) h += '<div class="pin-edit">Editing logged observation (' + esc(fmtDateNice(ed.from)) + ")</div>";
   return h + "</div>";
+}
+// v15: edit a player's displayed name. The stored key stays the same, so every existing observation stays attached and syncs under the same player.
+function nameEditorHtml(p) {
+  if (UI.nameEdit !== p.n) return '<div class="row" style="margin:-4px 0 10px">' + tap("✎ Edit name", "nameEdit", { n: p.n, small: true, basis: 130 }) + (canSeeRead() && p.base !== p.t ? "" : "") + "</div>";
+  return '<div class="name-edit"><div class="f"><label class="fld" for="nameEditIn">Player name</label><input type="text" id="nameEditIn" data-in="nameEditIn" data-n="' + esc(p.n) + '" value="' + esc(UI.nameEditVal == null ? p.dn : UI.nameEditVal) + '"></div>' +
+    tap("Save name", "nameSave", { n: p.n, primary: true, small: true, basis: 110 }) + tap("Cancel", "nameCancel", { small: true, basis: 90 }) +
+    (p.renamed ? tap("Use original name", "nameReset", { n: p.n, small: true, basis: 150 }) : "") +
+    '<div class="ter" style="flex:1 1 100%">Renaming keeps all of her logged observations, drafts and notes, and syncs to your other devices.</div></div>';
 }
 function playerSummaryCard(n, e, panel) {
   var all = [];
@@ -2187,9 +2360,15 @@ function goHome() {
   UI.panel = "overview"; resetReadUI(); UI.jumpTo = "";
   UI.tab = "all"; UI.teamF = "all"; UI.showAll = false; // Dec 8, 2026: Home always shows the All filter
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  render(); scrollToTop();
+  render(); focusSearch();
+}
+function focusSearch() {
+  setTimeout(function () { var q = document.getElementById("q"); if (q && UI.view === "home" && !UI.open) { try { q.focus({ preventScroll: true }); } catch (e) { q.focus(); } } }, 80);
 }
 function openPlayer(n, toggle, panel) {
+  // v15: the search box is focused on the list; release it so the redraw is not deferred while it has focus.
+  if (document.activeElement && document.activeElement.id === "q" && document.activeElement.blur) document.activeElement.blur();
+  pendingRender = false;
   UI.view = "home";
   UI.open = toggle && UI.open === n ? "" : n;
   UI.seq = null; UI.hitSeq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.editing = null; UI.msg = "";
@@ -2209,22 +2388,24 @@ function saveObs(n) {
   var d = S.drafts[n] || newDraft();
   if (!draftHasContent(d)) return;
   var plays = d.plays.map(function (pl) { return pl.date ? pl : Object.assign({}, pl, { date: d.date }); });
-  var o = { id: newObsId(S.dev), scout: S.scout.trim(), date: d.date, opp: d.opp, pos: d.pos.slice(), t: {}, plays: plays, arm: d.arm, hands: "", hustle: d.hustle, run: d.run, morale: !!d.morale, makeup: cleanMakeup(d.makeup), note: d.note.trim(), u: Date.now() };
+  var o = { id: newObsId(S.dev), scout: S.scout.trim(), date: d.date, opp: d.opp, pos: d.pos.slice(), t: {}, plays: plays, sess: d.sess === "bp" ? "bp" : "", arm: d.arm, hands: "", hustle: d.hustle, run: d.run, morale: !!d.morale, makeup: cleanMakeup(d.makeup), note: d.note.trim(), u: Date.now() };
   var p = S.ps[n] || {};
   S.ps = Object.assign({}, S.ps); S.ps[n] = Object.assign({}, p, { obs: (p.obs || []).concat([o]) });
   S.drafts = Object.assign({}, S.drafts); delete S.drafts[n]; markDraftGone(n);
   persist();
   UI.seq = null; UI.hitSeq = null; UI.newQ = ""; UI.delId = ""; UI.clearAsk = false; UI.q = "";
   UI.panel = "overview"; resetReadUI(); UI.jumpTo = "history";
-  flash("Saved", n);
-  render(); scrollToEl("summary");
+  flash("Saved", "home");
+  // v15: after saving, go back to the player list with the cursor in the search box, ready for the next player.
+  UI.open = ""; UI.panel = "overview"; UI.jumpTo = "";
+  render(); scrollToTop(); focusSearch();
   syncSoon(1500);
 }
 function saveEdit(n) {
   var ed = UI.editing; if (!ed || ed.name !== n) return;
   var d = ed.draft;
   var plays = d.plays.map(function (pl) { return pl.date ? pl : Object.assign({}, pl, { date: d.date }); });
-  var o = { id: ed.id, scout: ed.scout, date: d.date, opp: d.opp, pos: d.pos.slice(), t: ed.t, plays: plays, arm: d.arm, hands: ed.hands, hustle: d.hustle, run: d.run, morale: !!d.morale, makeup: cleanMakeup(d.makeup), note: d.note.trim(), u: Date.now() };
+  var o = { id: ed.id, scout: ed.scout, date: d.date, opp: d.opp, pos: d.pos.slice(), t: ed.t, plays: plays, sess: d.sess === "bp" ? "bp" : "", arm: d.arm, hands: ed.hands, hustle: d.hustle, run: d.run, morale: !!d.morale, makeup: cleanMakeup(d.makeup), note: d.note.trim(), u: Date.now() };
   var p = S.ps[n] || {};
   var list = (p.obs || []).slice();
   var i = -1; for (var j = 0; j < list.length; j++) if (list[j].id === ed.id) i = j;
@@ -2241,7 +2422,7 @@ function startEdit(n, id) {
   var p = findPlayer(n); if (!p) return;
   var o = effOf(p).obs.filter(function (x) { return x.id === id; })[0]; if (!o) return;
   UI.editing = { name: n, id: o.id, scout: o.scout, t: Object.assign({}, o.t), hands: o.hands, from: o.date,
-    draft: { date: o.date || today(), opp: o.opp, pos: o.pos.slice(), plays: o.plays.map(function (pl) { return Object.assign({}, pl); }), arm: o.arm, hustle: o.hustle, run: o.run, morale: !!o.morale, makeup: cleanMakeup(o.makeup), note: o.note, u: o.u || 0 } };
+    draft: { sess: o.sess === "bp" ? "bp" : "", date: o.date || today(), opp: o.opp, pos: o.pos.slice(), plays: o.plays.map(function (pl) { return Object.assign({}, pl); }), arm: o.arm, hustle: o.hustle, run: o.run, morale: !!o.morale, makeup: cleanMakeup(o.makeup), note: o.note, u: o.u || 0 } };
   UI.seq = null; UI.hitSeq = null; UI.clearAsk = false; UI.delId = ""; UI.msg = "";
   UI.panel = "log"; resetReadUI(); UI.jumpTo = "";
   render(); scrollToEl("log-form");
@@ -2282,7 +2463,7 @@ function downloadText(name, text) {
 function exportJson() {
   var rows = players().filter(function (p) { return S.ps[p.n] || draftHasContent(S.drafts[p.n]); }).map(function (p) {
     var e = effOf(p); var sm = summarize(e.obs); var dr = S.drafts[p.n];
-    return { player: p.n, team: p.t, status: e.st, grade: e.g, positions: e.p, likes: e.likes, bats: e.bats || "",
+    return { player: p.dn || p.n, listed_as: p.n, team: p.t, fall_2026_team: p.fall || "", status: e.st, grade: e.g, positions: e.p, likes: e.likes, bats: e.bats || "",
       questions: e.qs.map(function (x) { return { text: x.text, answered: x.done }; }),
       overall_read: e.read && readHasContent(e.read) ? e.read : undefined,
       suggested_grade: sm.suggested, play_total: sm.n, good_plays: sm.good, bad_plays: sm.bad,
@@ -2398,6 +2579,9 @@ function syncNow(opts) {
 // ---------- Events ----------
 document.addEventListener("click", function (ev) {
   var b = ev.target.closest("[data-act]");
+  if (!b) {
+    return;
+  }
   if (!b || b.disabled) return;
   // Safari does not move focus to a tapped button, so release any text field first; otherwise the screen would not redraw.
   var ae = document.activeElement;
@@ -2409,6 +2593,22 @@ document.addEventListener("click", function (ev) {
   var p, e;
   switch (act) {
     case "home": goHome(); break;
+    case "hitNoContact":
+      if (v !== "K" && v !== "BB") break;
+      addPlay(n, { type: "H", dir: "", result: v }); render(); break;
+    case "nameEdit": UI.nameEdit = n; UI.nameEditVal = null; render(); setTimeout(function () { var i = document.getElementById("nameEditIn"); if (i) i.focus(); }, 50); break;
+    case "nameCancel": UI.nameEdit = ""; UI.nameEditVal = null; render(); break;
+    case "nameSave":
+      (function () {
+        var pl = findPlayer(n); if (!pl) return;
+        var val = (UI.nameEditVal == null ? pl.dn : UI.nameEditVal).trim().slice(0, 80);
+        patch(n, function (s) { var o = Object.assign({}, s); if (!val || val === n) delete o.nm; else o.nm = val; return o; });
+        UI.nameEdit = ""; UI.nameEditVal = null; flash("Name saved", n); render(); syncSoon(1500);
+      })();
+      break;
+    case "nameReset":
+      patch(n, function (s) { var o = Object.assign({}, s); delete o.nm; return o; });
+      UI.nameEdit = ""; UI.nameEditVal = null; flash("Name saved", n); render(); syncSoon(1500); break;
     case "closePlayer":
       UI.open = ""; UI.editing = null; UI.seq = null; UI.hitSeq = null; UI.panel = "overview"; resetReadUI(); UI.jumpTo = "";
       render(); if (n) scrollToEl(rowId(n)); break;
@@ -2611,6 +2811,48 @@ document.addEventListener("click", function (ev) {
     case "cancelEdit": UI.editing = null; UI.seq = null; UI.hitSeq = null; UI.clearAsk = false; UI.panel = "overview"; resetReadUI(); UI.jumpTo = "history"; render(); scrollToEl("history"); break;
     case "edit": startEdit(n, v); break;
     case "del": deleteObs(n, v); break;
+    case "playEdit":
+      (function () {
+        var parts = String(v).split(":"); var id = parts.slice(0, -1).join(":"); var i = Number(parts[parts.length - 1]);
+        var o = findObs(n, id); if (!o || !o.plays[i]) { var pp = findPlayer(n); o = pp ? effOf(pp).obs.filter(function (x) { return x.id === id; })[0] : null; }
+        if (!o || !o.plays[i]) return;
+        if (UI.playEdit && UI.playEdit.id === id && UI.playEdit.i === i) { UI.playEdit = null; render(); return; }
+        UI.playEdit = { name: n, id: id, i: i, play: Object.assign({}, o.plays[i]) }; UI.playDel = ""; UI.delId = "";
+        render(); scrollToEl("play-editor");
+      })();
+      return;
+    case "peSet":
+      if (!UI.playEdit) return;
+      (function () {
+        var k = String(v).split("|"); var f = k[0]; var val = k[1];
+        var d = Object.assign({}, UI.playEdit.play);
+        if (f === "type") d = { type: val, date: d.date };
+        else if (d[f] === val) delete d[f]; else d[f] = val;
+        UI.playEdit.play = d; render();
+      })();
+      return;
+    case "playSave":
+      if (!UI.playEdit || UI.playEdit.name !== n) return;
+      (function () {
+        var pe = UI.playEdit;
+        var c = cleanPlay(pe.play);
+        if (!c) { flash("Pick a direction first", n); render(); return; }
+        if (!findObs(n, pe.id)) { flash("That entry is no longer here", n); UI.playEdit = null; render(); return; }
+        replaceObs(n, pe.id, function (o) { var plays = o.plays.slice(); if (pe.i < plays.length) plays[pe.i] = c; return Object.assign({}, o, { plays: plays }); });
+        UI.playEdit = null; flash("Play updated", n); render(); syncSoon(1500);
+      })();
+      return;
+    case "playCancel": UI.playEdit = null; render(); break;
+    case "playDel":
+      (function () {
+        if (UI.playDel !== v) { UI.playDel = v; UI.playEdit = null; render(); return; }
+        var parts = String(v).split(":"); var id = parts.slice(0, -1).join(":"); var i = Number(parts[parts.length - 1]);
+        if (findObs(n, id)) replaceObs(n, id, function (o) { return Object.assign({}, o, { plays: o.plays.filter(function (_x, j) { return j !== i; }) }); });
+        UI.playDel = ""; flash("Play deleted", n); render(); syncSoon(1500);
+      })();
+      return;
+    case "sess":
+      setForm(n, function (s) { var o = Object.assign({}, s); o.sess = v === "bp" ? "bp" : ""; return o; }); render(); break;
     case "addPlayer": addPlayer(); break;
     case "download":
       var ok = downloadText("d2-scouting-backup-" + today() + ".json", JSON.stringify({ v: 1, savedAt: Date.now(), data: S }));
@@ -2641,6 +2883,7 @@ document.addEventListener("input", function (ev) {
     if (k === "readPitchNote") UI.readEdit.pitchNote = val;
   }
   else if (k === "addName") UI.addName = val;
+  else if (k === "nameEditIn") UI.nameEditVal = val;
   else if (k === "setKey") {
     var vv = val.trim();
     var mk = vv.match(/[#&?]k=([^&\s#]+)/);
