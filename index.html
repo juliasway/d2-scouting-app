@@ -212,7 +212,7 @@ const OPP_TEAMS = TEAMS.concat(WINTER_TEAMS.filter((t) => TEAMS.indexOf(t) < 0))
 const FALL_SEASON = "Fall 2026";
 const WINTER_SEASON = "Winter 2027";
 const WINTER_START = "2027-01-01";
-const APP_VERSION = "v17";
+const APP_VERSION = "v18";
 const STATUS_LABEL = { need_scout: "Need to scout", rated: "Rated", not_in_plan: "Not in my plan", unrated: "Unrated" };
 const CC_HIT = ["Gr", "LD", "PF"];
 const CC_TH = ["GTh", "ETh"];
@@ -477,6 +477,13 @@ function draftHasContent(d) {
         return false;
     return d.plays.length > 0 || d.pos.length > 0 || !!d.arm || !!d.hustle || !!d.run || !!d.morale || (d.makeup && d.makeup.length > 0) || d.note.trim().length > 0 || !!d.opp || (d.date !== "" && d.date !== today());
 }
+// BP fix (Dec 14, 2026): a draft whose only change is "Batting practice" is still kept (before, it was dropped as empty,
+// so tapping Batting practice before logging anything else did nothing). Saving still needs draftHasContent.
+function draftKeep(d) {
+    if (!d)
+        return false;
+    return draftHasContent(d) || d.sess === "bp";
+}
 function draftBadge(d) {
     if (!draftHasContent(d) || !d)
         return "";
@@ -581,7 +588,7 @@ function cleanDraft(raw) {
         sess: d.sess === "bp" ? "bp" : "",
         u: typeof d.u === "number" && isFinite(d.u) && d.u > 0 ? d.u : 0,
     };
-    return draftHasContent(out) ? out : null;
+    return draftKeep(out) ? out : null;
 }
 function cleanObs(o) {
     if (!o || typeof o !== "object")
@@ -1718,7 +1725,7 @@ function markDraftGone(name) { S.dd = Object.assign({}, S.dd || {}); S.dd[name] 
 function setPlayerDraft(name, fn) {
   var next = Object.assign({}, fn(S.drafts[name] || newDraft()), { u: Date.now() });
   S.drafts = Object.assign({}, S.drafts);
-  if (draftHasContent(next)) S.drafts[name] = next;
+  if (draftKeep(next)) S.drafts[name] = next; // BP fix: keep a Batting-practice-only draft
   else if (S.drafts[name]) { delete S.drafts[name]; markDraftGone(name); }
   persist();
 }
