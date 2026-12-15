@@ -94,3 +94,28 @@ label.fld{display:block;font-weight:800;font-size:14px;color:var(--navy);margin:
 .sheet{align-items:flex-start}
 }
 @media (min-width:1100px){ .fp{min-width:72px;min-height:56px}.fp b{font-size:18px} }
+
+/* v3 */
+.grow{display:flex;gap:6px;align-items:stretch;margin:0 0 8px}.grow .ab{margin:0;flex:1;min-width:0}
+.gdel{align-self:stretch}
+.acts{display:flex;flex-direction:column;gap:6px}.acts .tb{min-width:76px}
+.delbtn{color:var(--warn)}
+.tag.test{background:var(--amberbg);color:var(--amber);border-color:var(--amber)}
+.ab.test{border-left-color:var(--amber)}
+.testbar{background:var(--amberbg);color:var(--amber);border:1px solid var(--amber);border-radius:12px;padding:6px 10px;font-weight:800;font-size:13px;text-align:center;margin:0 0 8px}
+.testcard{border-style:dashed;border-color:var(--amber)}
+@media (min-width:760px){
+.abgrid{grid-template-areas:"bat def" "prof def" "off def" "note def";grid-template-rows:auto auto auto 1fr}
+.a-prof{grid-area:prof}
+}
+@media (min-width:760px){ .abgrid.profbottom{grid-template-areas:"bat def" "off def" "note def" "prof def";grid-template-rows:auto auto 1fr auto} }
+/* v3: home header, same layout and picture size as the main D2 Scouting App's compact header */
+.hero.mini{display:flex;align-items:center;gap:14px;padding:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:0 0 12px}
+.hero.mini img{width:33%;max-width:230px;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:10px;flex:0 0 auto}
+.hero.mini .hero-txt{flex:1 1 auto;min-width:0}
+.hero.mini h1{margin:0;font-size:26px;line-height:1.15;color:var(--navy);font-weight:800}
+.hero.mini .ver{margin-top:4px;font-size:15px;font-weight:700;color:var(--accent)}
+@media (prefers-color-scheme:dark){.hero.mini h1{color:var(--text)}}
+@media (max-width:420px){.hero.mini h1{font-size:21px}.hero.mini .ver{font-size:13px}}
+/* v3: keep the home header exactly as wide as the main app's header (main #app: max-width 720px, 14px side padding), so the picture is the same size. */
+#qabHomeHead.hero.mini{width:min(100%, calc(min(100vw, 720px) - 28px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));margin-left:auto;margin-right:auto}

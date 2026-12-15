@@ -212,7 +212,7 @@ const OPP_TEAMS = TEAMS.concat(WINTER_TEAMS.filter((t) => TEAMS.indexOf(t) < 0))
 const FALL_SEASON = "Fall 2026";
 const WINTER_SEASON = "Winter 2027";
 const WINTER_START = "2027-01-01";
-const APP_VERSION = "v18";
+const APP_VERSION = "v19";
 const STATUS_LABEL = { need_scout: "Need to scout", rated: "Rated", not_in_plan: "Not in my plan", unrated: "Unrated" };
 const CC_HIT = ["Gr", "LD", "PF"];
 const CC_TH = ["GTh", "ETh"];
@@ -1827,8 +1827,10 @@ function homeView() {
     html += '<div class="prow open" id="' + rowId(openP.n) + '">' + detailHtml(openP, effs[openP.n]) + "</div></div>";
     return html;
   }
-  html += '<div class="hero mini" id="home-top"><img src="hero.jpg" alt="Retro girl detective peering through a magnifying glass"><div class="hero-txt"><h1>D2 Scouting App</h1><div class="ver">' + esc(APP_VERSION + " · Winter 2027 · updated Dec 14, 2026") + "</div></div></div>";
+  html += '<div class="hero mini" id="home-top"><img src="hero.jpg" alt="Retro girl detective peering through a magnifying glass"><div class="hero-txt"><h1>D2 Scouting App</h1><div class="ver">' + esc(APP_VERSION + " · Winter 2027 · updated Dec 15, 2026") + "</div></div></div>";
   html += syncLine();
+  // v19: open Quick At-Bat (mirrors Quick At-Bat's "Open D2 Scouting App" link).
+  html += '<div class="row" style="margin:0 0 12px"><a class="tb" id="openQuick" href="quick/" style="text-decoration:none;display:inline-flex;align-items:center">Open Quick At-Bat</a></div>';
   if (!SEED.length && !S.added.length) {
     html += '<div class="card"><h2>Welcome</h2><div class="sub" style="margin-bottom:10px">The player list loads after you set up sync. Open your setup link, or tap Settings and paste your key.</div>' + '<div class="row">' + tap("Open Settings", "settings", { primary: true, basis: 200 }) + "</div></div>";
   }

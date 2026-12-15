@@ -14,13 +14,32 @@ var THROW_OPTS = [["Good", "good"], ["Bad", "bad"], ["Drop", "drop"]];
 var RUN_OPTS = [["Fast", "FastR"], ["Avg", "AvgR"], ["Slow", "SlowR"]];
 var ARM_OPTS = [["Strong", "strong"], ["Avg", "average"], ["Weak", "weak"]];
 var BATS_OPTS = [["R", "R"], ["L", "L"]]; // R always first
+// v3 proposal: hustle on the defense side, per defender. Same codes as the D2 Scouting App's Makeup > Hustle.
+var HUSTLE_OPTS = [["Low", "LH"], ["Medium", "MH"], ["High", "HH"]];
+// v3: a good throw by one of these positions marks her arm Strong.
+var STRONG_ARM_POS = ["SS", "3B", "SF", "LF", "LCF", "RCF", "RF"];
+// v3: which infielders a ball hit in each direction is most likely to reach. Used to prefill "Gr" (grounder) for that defender
+// when the batter's Type is not marked yet. Once Type is marked, every defender gets the batter's Type as before.
+var DIR_GROUND_POS = { HL: ["3B", "P"], HLC: ["SS", "3B", "P"], HC: ["P", "C", "SS", "2B"], HRC: ["2B", "1B", "P"], HR: ["1B", "2B", "P"] };
 var POS_DIR = { "3B": "HL", LF: "HL", SS: "HLC", LCF: "HLC", P: "HC", C: "HC", SF: "HC", "2B": "HRC", RCF: "HRC", "1B": "HR", RF: "HR" };
 var INFIELD = ["P", "C", "1B", "2B", "3B", "SS"];
 
 function qLabel(opts, v) { for (var i = 0; i < opts.length; i++) if (opts[i][1] === v) return opts[i][0]; return v || ""; }
 function hash36(s) { var h = 5381; s = String(s); for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
 function emptyBat() { return { dir: "", power: "", kind: "", depth: "", result: "", hit2: "" }; }
-function emptyDef(pos, n, auto) { return { pos: pos || "", n: n || "", auto: !!auto, bkup: false, glove: "", ball: "", play: "", thr: "", bag: "" }; }
+function emptyDef(pos, n, auto) { return { pos: pos || "", n: n || "", auto: !!auto, bkup: false, glove: "", ball: "", play: "", thr: "", bag: "", hus: "", ballAuto: "" }; }
+// v3: ball type to prefill for a defender when she is added (or the batter's direction / type changes).
+// 1) Batter's Type marked -> that type (Gr / LD / PF), for every defender (the v2 behaviour).
+// 2) Type not marked, but Direction marked and she is an infielder that direction usually reaches -> "Gr".
+function ballPrefill(bat, pos) {
+  if (!bat) return "";
+  if (bat.kind) return bat.kind;
+  if (bat.dir && (DIR_GROUND_POS[bat.dir] || []).indexOf(pos) >= 0) return "Gr";
+  return "";
+}
+function strongArmPos(pos) { return STRONG_ARM_POS.indexOf(pos) >= 0; }
+// v3: has this side (batting) saved at least one at-bat that is not deleted?
+function sideHasAbs(game, side) { return (game.abs || []).some(function (ab) { return !ab.del && ab.side === side; }); }
 // v17: the 2nd and 3rd defenders on a play can be marked Good or Bad catch at the bag (the 1st defender never gets it).
 var BAG_OPTS = [["Good catch at bag", "good"], ["Bad catch at bag", "bad"]];
 function batHasContent(b) { return !!(b && (b.dir || b.power || b.kind || b.depth || b.result)); }
@@ -61,7 +80,7 @@ function batText(b) {
   return [qLabel(DIR_OPTS, b.dir), qLabel(POWER_OPTS, b.power), qLabel(TYPE_OPTS, b.kind), qLabel(DEPTH_OPTS, b.depth), r].filter(Boolean).join(" · ");
 }
 function defText(d) {
-  return [d.bkup ? "Bkup" : "", qLabel(GLOVE_OPTS, d.glove), d.ball, qLabel(PLAY_OPTS, d.play), d.thr ? "Throw " + qLabel(THROW_OPTS, d.thr) : "", d.bag ? qLabel(BAG_OPTS, d.bag) : ""].filter(Boolean).join(" · ");
+  return [d.bkup ? "Bkup" : "", qLabel(GLOVE_OPTS, d.glove), d.ball, qLabel(PLAY_OPTS, d.play), d.thr ? "Throw " + qLabel(THROW_OPTS, d.thr) : "", d.bag ? qLabel(BAG_OPTS, d.bag) : "", d.hus ? qLabel(HUSTLE_OPTS, d.hus) + " hustle" : ""].filter(Boolean).join(" · ");
 }
 
 function sideOfPlayer(game, n) {
@@ -96,7 +115,7 @@ function gameObs(game, scout) {
       var others = shared.length > 1 ? " (" + shared.map(function (x) { return x.pos || "?"; }).join("-") + ")" : "";
       var bits = r.words.slice();
       var line = (bits.length || ab.note) ? halfLabel(ab) + " fielding" + (d.pos ? " " + d.pos : "") + others + (bits.length ? ", " + bits.join(", ") : "") + (ab.note ? ": " + ab.note : "") : "";
-      get(d.n, fSide).items.push({ u: ab.u, plays: r.plays, pos: d.pos ? [d.pos] : [], line: line });
+      get(d.n, fSide).items.push({ u: ab.u, plays: r.plays, pos: d.pos ? [d.pos] : [], line: line, hus: d.hus || "" });
     });
   });
   var prof = game.prof || {};
@@ -106,18 +125,19 @@ function gameObs(game, scout) {
     var g = by[n], k = gen[n] || 0, after = genAt[n] || 0;
     var items = g.items.filter(function (it) { return !k || it.u > after; });
     if (!items.length) return;
-    var plays = [], pos = [], lines = [], u = 0, run = "", arm = "";
+    var plays = [], pos = [], lines = [], u = 0, run = "", arm = "", hus = "";
     items.forEach(function (it) {
       plays = plays.concat(it.plays);
       it.pos.forEach(function (p) { if (pos.indexOf(p) < 0) pos.push(p); });
       if (it.line) lines.push(it.line);
       if (it.run) run = it.run; if (it.arm) arm = it.arm;
+      if (it.hus) hus = it.hus; // v3: the latest hustle mark for this defender in this game
       if (it.u > u) u = it.u;
     });
     pos = QPOS.filter(function (p) { return pos.indexOf(p) >= 0; });
     var id = "qab-" + game.id + "-" + hash36(n) + (k ? "-" + (k + 1) : "");
     out.push({ n: n, obs: { id: id, scout: (scout || "").trim(), date: game.date, opp: oppFor(game, g.side), pos: pos, t: { cc: 0, md: 0, gt: 0, bt: 0, gr: 0, hs: 0 }, plays: plays,
-      arm: arm, hands: "", hustle: "", run: run, morale: false, makeup: [], note: lines.join("\n"), sess: game.sess === "bp" ? "bp" : "", u: u } });
+      arm: arm, hands: "", hustle: hus, run: run, morale: false, makeup: [], note: lines.join("\n"), sess: game.sess === "bp" ? "bp" : "", u: u } });
   });
   return out;
 }
@@ -127,6 +147,7 @@ function gameObs(game, scout) {
 function buildPackage(Q, scout) {
   var ps = {}, ids = {};
   (Q.games || []).forEach(function (g) {
+    if (g.test || g.gone) return; // v3: TEST games stay on this device; a deleted game's observations become tombstones
     gameObs(g, scout).forEach(function (x) {
       ps[x.n] = ps[x.n] || {};
       (ps[x.n].obs = ps[x.n].obs || []).push(x.obs);
@@ -134,14 +155,18 @@ function buildPackage(Q, scout) {
     });
   });
   Object.keys(Q.bats || {}).forEach(function (n) {
-    var b = Q.bats[n]; if (!b || !b.u) return;
+    var b = Q.bats[n]; if (!b || !b.u || b.test) return; // v3: Bats marked in a TEST game is not sent
     ps[n] = ps[n] || {}; ps[n].bats = b.v; ps[n].u = { bats: b.u };
   });
   var tomb = (Q.tomb || []).slice();
   Object.keys(Q.sent || {}).forEach(function (id) { if (!ids[id] && tomb.indexOf(id) < 0) tomb.push(id); });
   var pkg = { v: 2, k: "d2scout", dev: Q.dev, sc: (scout || "").trim(), at: new Date().toISOString(), ps: ps, added: (Q.added || []).slice(), tomb: tomb, drafts: {}, dd: {} };
   // v16: each team's last-used batting order + positions. A v15 server ignores it (it stays on this device).
-  if (Q.teamMem && Object.keys(Q.teamMem).length) pkg.tl = Q.teamMem;
+  if (Q.teamMem && Object.keys(Q.teamMem).length) {
+    var tl = {};
+    Object.keys(Q.teamMem).forEach(function (t) { if (!isTestTeam(t)) tl[t] = Q.teamMem[t]; }); // v3: TEST lineups are not sent
+    if (Object.keys(tl).length) pkg.tl = tl;
+  }
   return { pkg: pkg, ids: ids, tomb: tomb };
 }
 
@@ -243,4 +268,37 @@ function searchRoster(roster, q, preferTeam, limit) {
   out.sort(function (a, b) { return b.s - a.s || a.p.dn.localeCompare(b.p.dn); });
   return out.slice(0, limit || 8).map(function (x) { return x.p; });
 }
-if (typeof module !== "undefined") module.exports = { BAG_OPTS: BAG_OPTS, defText: defText, lineupFromMemory: lineupFromMemory, newerMem: newerMem, memOf: memOf, avgOf: avgOf, fmtAvg: fmtAvg, QPOS: QPOS, batPlay: batPlay, defPlays: defPlays, gameObs: gameObs, buildPackage: buildPackage, afterSync: afterSync, buildRoster: buildRoster, prefillLineup: prefillLineup, holderAt: holderAt, searchRoster: searchRoster, teamsOf: teamsOf, emptyDef: emptyDef, emptyBat: emptyBat, POS_DIR: POS_DIR };
+// ---------- v3: fictional TEST teams (made-up names; never part of the real roster or the server) ----------
+var TEST_TAG = " (TEST)";
+var TEST_TEAMS = {
+  "SWAT Team (TEST)": [
+    ["Marlow Quince", "P", ".612", "R", "FastR", "strong"], ["Tamsin Ridley", "C", ".588", "R", "AvgR", "strong"],
+    ["Odessa Fairweather", "1B", ".571", "L", "SlowR", "average"], ["Petra Hollowell", "2B", ".556", "R", "AvgR", "average"],
+    ["Rosalind Teague", "3B", ".543", "R", "AvgR", "strong"], ["Solveig Pemberton", "SS", ".527", "L", "FastR", "strong"],
+    ["Ursula Danforth", "SF", ".514", "R", "AvgR", "average"], ["Winifred Callister", "LF", ".498", "R", "SlowR", "weak"],
+    ["Yolanda Bexley", "LCF", ".481", "L", "FastR", "average"], ["Beatrix Osgood", "RCF", ".455", "R", "AvgR", "strong"],
+    ["Clementine Voss", "RF", ".432", "R", "SlowR", "average"], ["Dorothea Lindgren", "2B", ".405", "L", "AvgR", ""]
+  ],
+  "Vixens (TEST)": [
+    ["Evangeline Crowe", "P", ".604", "L", "FastR", "average"], ["Freya Kingsleigh", "C", ".590", "R", "AvgR", "strong"],
+    ["Gwendolyn Tarrant", "1B", ".566", "R", "SlowR", "average"], ["Harriet Mellick", "2B", ".549", "L", "AvgR", "average"],
+    ["Imogen Strathmore", "3B", ".533", "R", "AvgR", "strong"], ["Jessamine Corliss", "SS", ".519", "R", "FastR", "strong"],
+    ["Kitty Ravencroft", "SF", ".507", "L", "AvgR", "average"], ["Lavinia Thorpe", "LF", ".486", "R", "SlowR", "weak"],
+    ["Millicent Carrow", "LCF", ".470", "R", "FastR", "strong"], ["Norah Bellweather", "RCF", ".452", "L", "AvgR", "average"],
+    ["Philippa Dorsey", "RF", ".429", "R", "SlowR", "average"], ["Sybil Marchbanks", "SF", ".398", "R", "AvgR", ""]
+  ]
+};
+function isTestTeam(t) { t = String(t || ""); return t.length > TEST_TAG.length && t.slice(-TEST_TAG.length) === TEST_TAG; }
+function testTeamNames() { return Object.keys(TEST_TEAMS); }
+function isTestName(n) { for (var t in TEST_TEAMS) if (TEST_TEAMS[t].some(function (x) { return x[0] === n; })) return true; return false; }
+// Roster entries shaped like buildRoster output, plus test: true and starting run / arm.
+function testRoster() {
+  var out = [];
+  testTeamNames().forEach(function (t) {
+    TEST_TEAMS[t].forEach(function (x) { out.push({ n: x[0], dn: x[0], t: t, pos: [x[1]], bats: x[3], avg: x[2] ? parseFloat(x[2]) : null, run: x[4], arm: x[5], test: true }); });
+  });
+  return out;
+}
+function isTestGame(g) { return !!(g && (g.test || isTestTeam(g.home) || isTestTeam(g.away))); }
+
+if (typeof module !== "undefined") module.exports = { BAG_OPTS: BAG_OPTS, defText: defText, lineupFromMemory: lineupFromMemory, newerMem: newerMem, memOf: memOf, avgOf: avgOf, fmtAvg: fmtAvg, QPOS: QPOS, batPlay: batPlay, defPlays: defPlays, gameObs: gameObs, buildPackage: buildPackage, afterSync: afterSync, buildRoster: buildRoster, prefillLineup: prefillLineup, holderAt: holderAt, searchRoster: searchRoster, teamsOf: teamsOf, emptyDef: emptyDef, emptyBat: emptyBat, POS_DIR: POS_DIR, ballPrefill: ballPrefill, strongArmPos: strongArmPos, sideHasAbs: sideHasAbs, testRoster: testRoster, isTestTeam: isTestTeam, isTestGame: isTestGame, isTestName: isTestName, TEST_TEAMS: TEST_TEAMS, HUSTLE_OPTS: HUSTLE_OPTS };

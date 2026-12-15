@@ -1,7 +1,7 @@
 /* Quick At-Bat offline shell (scope ./quick/). Data lives in the phone's storage and the sync sheet, never in this cache.
    Bump CACHE on every deploy. */
-const CACHE = "d2-quick-atbat-v2";
-const ASSETS = ["./", "./index.html", "./app.js", "./qab-core.js", "./qab.css", "./manifest.webmanifest"];
+const CACHE = "d2-quick-atbat-v3";
+const ASSETS = ["./", "./index.html", "./app.js", "./qab-core.js", "./qab.css", "./manifest.webmanifest", "./qab-hero.jpg", "./qab-icon-180.png", "./qab-icon-192.png", "./qab-icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf("d2-quick-atbat-") === 0 && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {
