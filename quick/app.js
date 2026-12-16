@@ -178,7 +178,7 @@ function viewHome() {
   h += '<button class="btn" data-act="nav" data-v="setup" style="margin:0 0 14px">＋ New game</button>';
   if (done.length) { h += '<div class="h">Finished games</div>'; done.slice(-6).reverse().forEach(function (g) { h += gameCard(g, "Open"); }); }
   h += testCard();
-  h += '<div class="row" style="margin-top:14px"><a class="tb" href="../" style="text-decoration:none;display:inline-flex;align-items:center">Open D2 Scouting App</a><button class="tb" data-act="nav" data-v="settings">Settings</button></div>';
+  h += '<div class="row" style="margin-top:14px"><button class="tb" data-act="tomain">Open D2 Scouting App</button><button class="tb" data-act="nav" data-v="settings">Settings</button></div>';
   return h;
 }
 function gameCard(g, label) {
@@ -530,6 +530,7 @@ document.addEventListener("click", function (ev) {
     case "sess": UI.setup.sess = v; break;
     case "start": startGame(); return;
     case "roster": pullRoster(true); return;
+    case "tomain": if (window.parent && window.parent !== window) { try { window.parent.postMessage({ qab: "main" }, location.origin); return; } catch (e) {} } location.href = "../"; return;
     case "syncnow": syncNow(); return;
     case "inn": stepHalf(g, +v); break;
     case "bat": var kv = v.split(":"), k = kv[0], val = kv[1]; UI.form.bat[k] = UI.form.bat[k] === val ? "" : val; if (k === "result" && UI.form.bat.result !== "Hit") UI.form.bat.hit2 = ""; if (UI.form.auto[k]) delete UI.form.auto[k];
@@ -631,6 +632,6 @@ var lastWide = wide();
 window.addEventListener("resize", function () { if (wide() !== lastWide && !UI.drag) { lastWide = wide(); var ae = document.activeElement; if (!(ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA"))) render(); } });
 document.addEventListener("pointercancel", endDrag);
 
-if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost") && !/[?&]nosw/.test(location.search)) { navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(function () {}); }
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost") && !/[?&]nosw/.test(location.search) && !(window.parent && window.parent !== window)) { navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(function () {}); }
 render();
 if (pendingCount()) syncNow(); else if (cfg().key && (!ROSTER || !ROSTER.at || Date.now() - ROSTER.at > 30 * 60 * 1000)) pullRoster(false);

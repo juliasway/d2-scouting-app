@@ -2,20 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0B2545">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Quick At-Bat">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
 <title>Quick At-Bat · D2 Scouting</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="qab-icon-180.png">
-<link rel="stylesheet" href="qab.css">
+<script>
+// v20: Quick At-Bat now lives inside the D2 Scouting App as its Quick At-Bat tab.
+// The old address (and the old home-screen icon) lands here and is sent on, keeping any ?query and #k= setup link.
+(function () {
+  var to = "../?quick=1" + (location.search ? "&" + location.search.slice(1) : "") + location.hash;
+  try { location.replace(to); } catch (e) { location.href = to; }
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=../?quick=1"></noscript>
+<style>body{font:17px -apple-system,BlinkMacSystemFont,sans-serif;padding:24px;color:#0B2545}</style>
 </head>
 <body>
-<div id="app"></div>
-<script src="qab-core.js"></script>
-<script src="app.js"></script>
+<p>Quick At-Bat is now a tab inside the D2 Scouting App. <a id="go" href="../?quick=1">Open Quick At-Bat</a></p>
+<script>document.getElementById("go").href = "../?quick=1" + (location.search ? "&" + location.search.slice(1) : "") + location.hash;</script>
 </body>
 </html>
